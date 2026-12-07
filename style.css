@@ -1,1 +1,154 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
 
+:root {
+  color-scheme: dark;
+  font-family: Manrope, "Segoe UI", sans-serif;
+  background: #0a111c;
+  color: #e6e9eb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(35, 54, 74, .44), transparent 58%),
+    #0a111c;
+}
+
+button { font: inherit; }
+
+.game-shell {
+  width: min(100%, 1280px);
+  overflow: hidden;
+  border: 1px solid rgba(198, 169, 111, .24);
+  border-radius: 12px;
+  background: #101b2b;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .48);
+}
+
+.topbar, .bottom-bar {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  background: #101925;
+}
+
+.topbar { border-bottom: 1px solid rgba(255,255,255,.07); }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #e8dfcb;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+.brand b { color: #c6a96f; font-weight: 800; }
+.brand-mark { color: #d3b878; font-size: 18px; }
+.topbar-status, .bottom-bar {
+  color: #8390a0;
+  font: 10px "DM Mono", Consolas, monospace;
+  letter-spacing: .1em;
+}
+.topbar-status { display: flex; align-items: center; gap: 9px; }
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7abfa3;
+  box-shadow: 0 0 10px rgba(122,191,163,.8);
+}
+
+.quiet-button {
+  padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 5px;
+  color: #bac3ce;
+  background: rgba(255,255,255,.035);
+  cursor: pointer;
+  font: 10px "DM Mono", Consolas, monospace;
+  letter-spacing: .08em;
+}
+.quiet-button:hover, .quiet-button[aria-pressed="true"] {
+  border-color: #c6a96f;
+  color: #ead9ae;
+}
+kbd {
+  margin-left: 5px;
+  padding: 2px 5px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 3px;
+  color: #e3c783;
+  font: inherit;
+}
+
+.viewport { position: relative; overflow: hidden; background: #17243a; }
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  touch-action: none;
+  cursor: crosshair;
+}
+.bottom-bar { min-height: 42px; border-top: 1px solid rgba(255,255,255,.06); }
+.key-hint { color: #606f80; }
+.debug-panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 228px;
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+  border: 1px solid rgba(195, 164, 101, .6);
+  border-radius: 6px;
+  background: rgba(10, 17, 28, .9);
+  box-shadow: 0 8px 26px rgba(0,0,0,.24);
+  color: #aab4bf;
+  font: 10px "DM Mono", Consolas, monospace;
+  letter-spacing: .04em;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+.debug-panel[hidden] { display: none; }
+.debug-panel strong { margin-bottom: 2px; color: #d9c18c; letter-spacing: .12em; }
+.debug-panel span { display: flex; justify-content: space-between; gap: 8px; }
+.debug-panel b { color: #e7e9e9; font-weight: 500; }
+.toast {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  opacity: 0;
+  transform: translateY(5px);
+  padding: 8px 12px;
+  border: 1px solid rgba(195,164,101,.44);
+  border-radius: 5px;
+  background: rgba(10,17,28,.88);
+  color: #e0cb99;
+  font: 10px "DM Mono", Consolas, monospace;
+  transition: opacity .2s, transform .2s;
+  pointer-events: none;
+}
+.toast.visible { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 680px) {
+  body { padding: 0; place-items: stretch; }
+  .game-shell { width: 100%; border: 0; border-radius: 0; }
+  .topbar { min-height: 48px; padding: 0 12px; }
+  .topbar-status { display: none; }
+  .bottom-bar { min-height: 38px; padding: 0 12px; font-size: 8px; letter-spacing: .02em; }
+  .key-hint { display: none; }
+  .debug-panel { top: 8px; left: 8px; transform: scale(.85); transform-origin: top left; }
+}

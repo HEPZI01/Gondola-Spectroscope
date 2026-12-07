@@ -1,1 +1,38 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2b">
+  <title>Gondola Spectroscope</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Gondola Spectroscope home">
+        <span class="brand-mark">✦</span>
+        <span>GONDOLA <b>SPECTROSCOPE</b></span>
+      </a>
+      <div class="topbar-status"><span class="live-dot"></span> ALPINE RESEARCH STATION</div>
+      <button id="debug-toggle" class="quiet-button" type="button" aria-pressed="false">DEBUG <kbd>~</kbd></button>
+    </header>
+    <section class="viewport" aria-label="Interactive Gondola Spectroscope game">
+      <canvas id="game" width="1280" height="720" aria-label="Interactive alpine cableway game canvas"></canvas>
+      <aside id="debug-panel" class="debug-panel" aria-live="polite" hidden>
+        <strong>LIVE SYSTEM INSPECTOR</strong>
+        <span>ACTIVATIONS <b id="debug-activations">0</b></span>
+        <span>WIND FORCE <b id="debug-wind">0.00</b></span>
+        <span>ACTIVE BEAMS <b id="debug-beams">0</b></span>
+        <span>CURSOR WORLD <b id="debug-cursor">—, —</b></span>
+      </aside>
+      <div id="toast" class="toast" aria-live="polite"></div>
+    </section>
+    <footer class="bottom-bar">
+      <span>DRAG A CABLE TO PLUCK · SCROLL TO ZOOM · MIDDLE-DRAG TO PAN</span>
+      <span class="key-hint">PRESS <kbd>~</kbd> FOR LIVE STATE</span>
+    </footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
