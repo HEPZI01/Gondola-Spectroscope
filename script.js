@@ -24,6 +24,9 @@
     displayScale: 1,
     camera: { x: WIDTH / 2, y: HEIGHT / 2, zoom: 1 },
     panPointer: null,
+    cableDrag: null,
+    waves: [],
+    ignoreCableClickUntil: 0,
     clock: 0
   };
 
@@ -132,9 +135,50 @@
     ctx.strokeStyle = "rgba(198, 169, 111, .7)";
     ctx.lineWidth = 1;
     ctx.stroke();
+    const length = Math.hypot(cable.x2 - cable.x1, cable.y2 - cable.y1);
+    const nx = -(cable.y2 - cable.y1) / length;
+    const ny = (cable.x2 - cable.x1) / length;
+    state.waves = state.waves.filter(wave => state.clock - wave.start < 2500);
+    for (const wave of state.waves) {
+      const progress = (state.clock - wave.start) / 2500;
+      ctx.strokeStyle = `rgba(242, 206, 126, ${1 - progress})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 80; i += 1) {
+        const t = i / 80;
+        const envelope = Math.sin(Math.PI * Math.min(1, progress + .04)) * Math.exp(-Math.abs(t - progress) * 13);
+        const offset = Math.sin((t - progress) * 38) * wave.amplitude * envelope;
+        const x = cable.x1 + (cable.x2 - cable.x1) * t + nx * offset;
+        const y = cable.y1 + (cable.y2 - cable.y1) * t + ny * offset;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 0; i < 13; i += 1) {
+      const t = ((state.clock * .00011 * cable.direction + i / 13) % 1 + 1) % 1;
+      const x = cable.x1 + (cable.x2 - cable.x1) * t;
+      const y = cable.y1 + (cable.y2 - cable.y1) * t;
+      ctx.fillStyle = "rgba(234, 214, 166, .75)";
+      ctx.beginPath();
+      ctx.arc(x, y, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
-
     for (const tower of towers) drawTower(tower);
+  }
+
+  function cableDistance(point) {
+    const dx = cable.x2 - cable.x1;
+    const dy = cable.y2 - cable.y1;
+    const t = Math.max(0, Math.min(1, ((point.x - cable.x1) * dx + (point.y - cable.y1) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(point.x - cable.x1 - dx * t, point.y - cable.y1 - dy * t);
+  }
+
+  function activateCable(amplitude) {
+    state.activationCount += 1;
+    state.waves.push({ start: state.clock, amplitude: Math.max(3, Math.min(42, amplitude)) });
+    showToast(`CABLE PLUCKED · ${state.activationCount}`);
+    draw();
   }
 
   function drawTower(tower) {
@@ -268,6 +312,10 @@
       draw();
     }
     const point = pointerPosition(event);
+    if (state.cableDrag) {
+      state.cableDrag.amplitude = point.y - state.cableDrag.anchorY;
+      draw();
+    }
     state.cursor.x = point.x;
     state.cursor.y = point.y;
     state.cursorOnCanvas = true;
@@ -286,9 +334,26 @@
       state.panPointer = { x: event.clientX, y: event.clientY };
       canvas.setPointerCapture(event.pointerId);
       canvas.style.cursor = "grabbing";
+    } else if (event.button === 0) {
+      const point = pointerPosition(event);
+      if (cableDistance(point) < 20) {
+        const projection = ((point.x - cable.x1) * (cable.x2 - cable.x1) + (point.y - cable.y1) * (cable.y2 - cable.y1))
+          / ((cable.x2 - cable.x1) ** 2 + (cable.y2 - cable.y1) ** 2);
+        const cableY = cable.y1 + (cable.y2 - cable.y1) * projection;
+        state.cableDrag = { anchorY: cableY, amplitude: point.y - cableY };
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = "ns-resize";
+      }
     }
   });
   canvas.addEventListener("pointerup", event => {
+    if (state.cableDrag) {
+      activateCable(state.cableDrag.amplitude);
+      state.cableDrag = null;
+      state.ignoreCableClickUntil = Date.now() + 300;
+      canvas.style.cursor = "crosshair";
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    }
     if (state.panPointer) {
       state.panPointer = null;
       canvas.style.cursor = "crosshair";
@@ -306,14 +371,9 @@
     draw();
   }, { passive: false });
   canvas.addEventListener("click", event => {
+    if (Date.now() < state.ignoreCableClickUntil) return;
     const point = pointerPosition(event);
-    const distance = Math.abs((cable.y2 - cable.y1) * point.x - (cable.x2 - cable.x1) * point.y + cable.x2 * cable.y1 - cable.y2 * cable.x1)
-      / Math.hypot(cable.y2 - cable.y1, cable.x2 - cable.x1);
-    if (distance < 18) {
-      state.activationCount += 1;
-      showToast(`CABLE ACTIVATED · ${state.activationCount}`);
-      draw();
-    }
+    if (cableDistance(point) < 18) activateCable(10);
   });
   window.addEventListener("keydown", event => {
     if (event.key === "`" || event.key === "~") setDebug(!state.debug);
