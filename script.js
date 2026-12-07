@@ -61,7 +61,23 @@
     width: 76,
     height: 58
   }];
-  const emitter = { x: 42, y: 272, angle: .3, minAngle: -.2, maxAngle: .82 };
+  const emitter = { x: 42, y: 272, angle: .26, minAngle: -.2, maxAngle: .82 };
+  const bands = [
+    { name: "R", color: "#ff5b56", wavelength: 650, bit: 1 },
+    { name: "O", color: "#ff9b4a", wavelength: 610, bit: 2 },
+    { name: "Y", color: "#f7d45c", wavelength: 580, bit: 4 },
+    { name: "G", color: "#69d58a", wavelength: 530, bit: 8 },
+    { name: "B", color: "#64b9f1", wavelength: 470, bit: 16 },
+    { name: "V", color: "#b88cff", wavelength: 410, bit: 32 }
+  ];
+  const locks = [{
+    id: "L-01",
+    x: 1100,
+    y: 556,
+    radius: 25,
+    requiredMask: 0b001000,
+    charge: 0
+  }];
   let hoveredWheel = null;
   let lastFrame = 0;
 
@@ -179,30 +195,75 @@
     const prism = prismPosition(gondolas[0]);
     return [
       { type: "circle", id: "prism", x: prism.x, y: prism.y, radius: 15 },
+      ...locks.map(lock => ({ type: "circle", id: lock.id, x: lock.x, y: lock.y, radius: lock.radius })),
       { type: "obb", id: "cliff", x: 1285, y: 660, width: 240, height: 440, rotation: -.08 }
     ];
+  }
+
+  function drawBeam(start, hit, color, glowWidth = 12) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = .18;
+    ctx.lineWidth = glowWidth;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(hit.x, hit.y);
+    ctx.stroke();
+    ctx.globalAlpha = .93;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLock(lock) {
+    ctx.save();
+    ctx.translate(lock.x, lock.y);
+    ctx.strokeStyle = lock.charge >= 1 ? "#8de1b6" : "#c5a669";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, lock.radius + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lock.charge);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(17,29,43,.9)";
+    ctx.beginPath();
+    ctx.arc(0, 0, lock.radius - 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e7d6a8";
+    ctx.font = "10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(lock.id, 0, 4);
+    ctx.restore();
   }
 
   function drawOptics() {
     const beamStart = { x: emitter.x + 28, y: emitter.y };
     const hit = castRay(beamStart, emitter.angle, 1800, rayObjects());
-    const beamEnd = { x: hit.x, y: hit.y };
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = "rgba(255,249,220,.15)";
-    ctx.lineWidth = 17;
-    ctx.beginPath();
-    ctx.moveTo(beamStart.x, beamStart.y);
-    ctx.lineTo(beamEnd.x, beamEnd.y);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,252,238,.88)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(beamStart.x, beamStart.y);
-    ctx.lineTo(beamEnd.x, beamEnd.y);
-    ctx.stroke();
-    ctx.restore();
-    state.activeBeams = [{ x1: beamStart.x, y1: beamStart.y, x2: beamEnd.x, y2: beamEnd.y, hit: hit.object && hit.object.id }];
+    const activeBeams = [];
+    drawBeam(beamStart, hit, "#fff5d8", 17);
+    activeBeams.push({ x1: beamStart.x, y1: beamStart.y, x2: hit.x, y2: hit.y, hit: hit.object && hit.object.id });
+    if (hit.object && hit.object.id === "prism") {
+      const prism = prismPosition(gondolas[0]);
+      for (let i = 0; i < bands.length; i += 1) {
+        const band = bands[i];
+        const angle = emitter.angle + gondolas[0].prismAngle * .18 + (i - 2.5) * .035;
+        const start = { x: hit.x + Math.cos(angle) * 5, y: hit.y + Math.sin(angle) * 5 };
+        const outputHit = castRay(start, angle, 1500, rayObjects().filter(object => object.id !== "prism"));
+        drawBeam(start, outputHit, band.color, 9);
+        activeBeams.push({ x1: start.x, y1: start.y, x2: outputHit.x, y2: outputHit.y, hit: outputHit.object && outputHit.object.id, band: band.name });
+        if (outputHit.object && outputHit.object.id === locks[0].id && (locks[0].requiredMask & band.bit)) {
+          locks[0].charge = Math.min(1, locks[0].charge + .0018);
+        }
+      }
+      if (state.cursorOnCanvas && Math.hypot(state.cursor.x - prism.x, state.cursor.y - prism.y) < 70) {
+        ctx.fillStyle = "rgba(12,21,32,.88)";
+        ctx.fillRect(prism.x + 28, prism.y - 20, 118, 26);
+        ctx.font = "11px monospace";
+        ctx.fillStyle = "#d6e0df";
+        ctx.fillText(`ACTIVE  ${bands.map(band => band.name).join(" ")}`, prism.x + 36, prism.y - 3);
+      }
+    }
+    state.activeBeams = activeBeams;
     if (hit.normal) {
       ctx.save();
       ctx.translate(hit.x, hit.y);
@@ -483,6 +544,7 @@
     drawSnow();
     drawCable();
     drawOptics();
+    for (const lock of locks) drawLock(lock);
     for (const gondola of gondolas) drawGondola(gondola);
     updateInspector();
   }
