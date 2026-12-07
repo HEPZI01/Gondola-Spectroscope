@@ -29,6 +29,7 @@
     emitterDrag: false,
     prismDrag: null,
     mirrorDrag: null,
+    filterDrag: null,
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
@@ -39,6 +40,12 @@
   const towers = [
     { id: "T-01", x: cable.x1, y: cable.y1, height: 245 },
     { id: "T-02", x: cable.x2, y: cable.y2, height: 205 }
+  ];
+  const filters = [
+    { name: "WHITE", mask: 0b111111, tint: "#ddc891" },
+    { name: "RED-PASS", mask: 0b000001, tint: "#e76d62" },
+    { name: "CYAN-PASS", mask: 0b011010, tint: "#70c6cb" },
+    { name: "SPLITTER", mask: 0b111111, tint: "#b08cdf" }
   ];
   const wheels = towers.map((tower, index) => ({
     id: `SW-${String(index + 1).padStart(2, "0")}`,
@@ -59,6 +66,7 @@
     louverAngle: .18,
     prismAngle: .18,
     shutterOpen: true,
+    filterIndex: 0,
     length: 92,
     width: 76,
     height: 58
@@ -93,6 +101,43 @@
     canvas.height = Math.round(HEIGHT * state.dpr);
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     draw();
+  }
+
+  function drawFilterTray() {
+    const x = 354;
+    const y = 654;
+    ctx.save();
+    ctx.fillStyle = "rgba(12,20,30,.86)";
+    ctx.strokeStyle = "rgba(205,174,113,.65)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x - 14, y - 25, 490, 54, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = "8px monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#c8b886";
+    ctx.fillText("OPTICAL FILTER CARTRIDGES · DRAG TO PRISM", x, y - 15);
+    filters.forEach((filter, index) => {
+      const cardX = x + index * 116;
+      ctx.fillStyle = gondolas[0].filterIndex === index ? "rgba(204,176,119,.3)" : "rgba(255,255,255,.05)";
+      ctx.strokeStyle = filter.tint;
+      ctx.beginPath();
+      ctx.roundRect(cardX, y - 9, 106, 28, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = filter.tint;
+      ctx.font = "9px monospace";
+      ctx.fillText(filter.name, cardX + 8, y + 9);
+    });
+    if (state.filterDrag) {
+      ctx.globalAlpha = .78;
+      ctx.fillStyle = state.filterDrag.filter.tint;
+      ctx.beginPath();
+      ctx.arc(state.cursor.x, state.cursor.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function prismPosition(gondola) {
@@ -294,8 +339,10 @@
     const prismHit = whitePath[0].hit;
     if (prismHit.object && prismHit.object.id === "prism") {
       const prism = prismPosition(gondolas[0]);
+      const filter = filters[gondolas[0].filterIndex];
       for (let i = 0; i < bands.length; i += 1) {
         const band = bands[i];
+        if (!(filter.mask & band.bit)) continue;
         const spread = gondolas[0].shutterOpen ? .06 : .012;
         const angle = emitter.angle + gondolas[0].prismAngle * .18 + (i - 2.5) * spread;
         const start = { x: prismHit.x + Math.cos(angle) * 5, y: prismHit.y + Math.sin(angle) * 5 };
@@ -310,10 +357,12 @@
       }
       if (state.cursorOnCanvas && Math.hypot(state.cursor.x - prism.x, state.cursor.y - prism.y) < 70) {
         ctx.fillStyle = "rgba(12,21,32,.88)";
-        ctx.fillRect(prism.x + 28, prism.y - 20, 118, 26);
+        ctx.fillRect(prism.x + 28, prism.y - 22, 162, 42);
         ctx.font = "11px monospace";
         ctx.fillStyle = "#d6e0df";
-        ctx.fillText(`ACTIVE  ${bands.map(band => band.name).join(" ")}`, prism.x + 36, prism.y - 3);
+        ctx.fillText(`ACTIVE  ${bands.filter(band => filter.mask & band.bit).map(band => band.name).join(" ")}`, prism.x + 36, prism.y - 3);
+        ctx.fillStyle = "#d4bc83";
+        ctx.fillText(`FILTER  ${filter.name}`, prism.x + 36, prism.y + 13);
       }
     }
     state.activeBeams = activeBeams;
@@ -604,6 +653,7 @@
     drawOptics();
     for (const lock of locks) drawLock(lock);
     for (const gondola of gondolas) drawGondola(gondola);
+    drawFilterTray();
     updateInspector();
   }
 
@@ -805,6 +855,17 @@
       canvas.style.cursor = "grabbing";
     } else if (event.button === 0) {
       const point = pointerPosition(event);
+      const trayX = 354;
+      const trayY = 654;
+      const filterIndex = filters.findIndex((filter, index) => {
+        const left = trayX + index * 116;
+        return point.x >= left && point.x <= left + 106 && point.y >= trayY - 9 && point.y <= trayY + 19;
+      });
+      if (filterIndex >= 0) {
+        state.filterDrag = { filter: filters[filterIndex] };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       const shutter = gondolas.find(gondola => {
         const position = gondolaPosition(gondola);
         return Math.hypot(point.x - (position.x + 27), point.y - (position.y - 22)) < 15;
@@ -876,6 +937,21 @@
     }
   });
   canvas.addEventListener("pointerup", event => {
+    if (state.filterDrag) {
+      const point = pointerPosition(event);
+      const target = gondolas.find(gondola => {
+        const prism = prismPosition(gondola);
+        return Math.hypot(point.x - prism.x, point.y - prism.y) < 64;
+      });
+      if (target) {
+        target.filterIndex = filters.indexOf(state.filterDrag.filter);
+        showToast(`FILTER INSTALLED · ${state.filterDrag.filter.name}`);
+      }
+      state.filterDrag = null;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      draw();
+      return;
+    }
     state.emitterDrag = false;
     state.prismDrag = null;
     state.mirrorDrag = null;
