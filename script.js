@@ -642,7 +642,18 @@
   function activateCable(amplitude) {
     state.activationCount += 1;
     state.waves.push({ start: state.clock, amplitude: Math.max(3, Math.min(42, amplitude)) });
-    showToast(`CABLE PLUCKED · ${state.activationCount}`);
+    if (state.activationCount % 3 === 0) {
+      cable.direction *= -1;
+      gondolas.forEach(gondola => {
+        gondola.progressVelocity += cable.direction * .24;
+        gondola.angularVelocity += cable.direction * .22;
+      });
+      showToast("MECHANICAL CLANK · CONVEYOR REVERSED");
+    } else if (state.activationCount % 3 === 2) {
+      showToast(`CABLE PLUCKED · ${state.activationCount} · REVERSAL NEXT`);
+    } else {
+      showToast(`CABLE PLUCKED · ${state.activationCount}`);
+    }
     draw();
   }
 
