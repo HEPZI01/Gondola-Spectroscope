@@ -26,6 +26,7 @@
     panPointer: null,
     cableDrag: null,
     gondolaDrag: null,
+    emitterDrag: false,
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
@@ -58,6 +59,7 @@
     width: 76,
     height: 58
   }];
+  const emitter = { x: 42, y: 272, angle: .34, minAngle: -.2, maxAngle: .82 };
   let hoveredWheel = null;
   let lastFrame = 0;
 
@@ -72,6 +74,53 @@
     draw();
   }
 
+  function drawOptics() {
+    const beamStart = { x: emitter.x + 28, y: emitter.y };
+    const beamEnd = { x: 1280, y: emitter.y + Math.tan(emitter.angle) * (1280 - beamStart.x) };
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(255,249,220,.15)";
+    ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.moveTo(beamStart.x, beamStart.y);
+    ctx.lineTo(beamEnd.x, beamEnd.y);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,252,238,.88)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(beamStart.x, beamStart.y);
+    ctx.lineTo(beamEnd.x, beamEnd.y);
+    ctx.stroke();
+    ctx.restore();
+    state.activeBeams = [{ x1: beamStart.x, y1: beamStart.y, x2: beamEnd.x, y2: beamEnd.y }];
+
+    ctx.save();
+    ctx.translate(emitter.x, emitter.y);
+    ctx.rotate(emitter.angle);
+    ctx.fillStyle = "#b89b63";
+    ctx.beginPath();
+    ctx.roundRect(-15, -12, 31, 24, 5);
+    ctx.fill();
+    ctx.fillStyle = "#f3edda";
+    ctx.beginPath();
+    ctx.arc(16, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(239,206,132,.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(28, 0);
+    ctx.lineTo(66, 0);
+    ctx.stroke();
+    ctx.fillStyle = "#f1d38b";
+    ctx.beginPath();
+    ctx.arc(66, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#eee2c3";
+    ctx.font = "10px monospace";
+    ctx.fillText("SOLAR EMITTER · DRAG HANDLE TO AIM", 24, 245);
+  }
+
   function polygon(points, fill, alpha = 1) {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -82,6 +131,10 @@
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+  }
+  if (state.emitterDrag) {
+    emitter.angle = Math.max(emitter.minAngle, Math.min(emitter.maxAngle, Math.atan2(point.y - emitter.y, point.x - emitter.x)));
+    draw();
   }
 
   function drawSnow() {
@@ -295,6 +348,7 @@
     drawBackground();
     drawSnow();
     drawCable();
+    drawOptics();
     for (const gondola of gondolas) drawGondola(gondola);
     updateInspector();
   }
@@ -471,6 +525,16 @@
       canvas.style.cursor = "grabbing";
     } else if (event.button === 0) {
       const point = pointerPosition(event);
+      const handle = {
+        x: emitter.x + Math.cos(emitter.angle) * 66,
+        y: emitter.y + Math.sin(emitter.angle) * 66
+      };
+      if (Math.hypot(point.x - handle.x, point.y - handle.y) < 18) {
+        state.emitterDrag = true;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = "crosshair";
+        return;
+      }
       const louver = gondolas.find(gondola => {
         const position = gondolaPosition(gondola);
         return Math.hypot(point.x - (position.x - 20), point.y - (position.y - 39)) < 18;
@@ -500,6 +564,7 @@
     }
   });
   canvas.addEventListener("pointerup", event => {
+    state.emitterDrag = false;
     if (state.gondolaDrag) {
       state.gondolaDrag = null;
       canvas.style.cursor = "crosshair";
