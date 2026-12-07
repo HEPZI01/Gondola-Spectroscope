@@ -4,7 +4,7 @@ A no-build HTML5 Canvas optics puzzle game. Drag cableways, swing gondolas, spli
 
 ## Run
 
-Open `Index.html` in a current desktop or mobile browser. The game uses vanilla JavaScript, CSS, Canvas 2D, and optional Web Audio; no packages, build step, external fonts, or image assets are needed.
+Open `index.html` in a current desktop or mobile browser, or visit [the live GitHub Pages game](https://hepzi01.github.io/Gondola-Spectroscope/). The game uses vanilla JavaScript, CSS, Canvas 2D, and optional Web Audio; no packages, build step, external fonts, or image assets are needed.
 
 ## Controls
 
@@ -43,6 +43,6 @@ Choose a study from the title map or the level selector. Use Architect mode to p
 
 ## Project files
 
-- `Index.html` — accessible game shell, title map, and HUD controls.
+- `index.html` — accessible game shell, title map, and HUD controls.
 - `style.css` — responsive layout and interface styling.
 - `script.js` — canvas renderer, game entities, physics, raycasting, input, audio, levels, and rewind.
