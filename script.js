@@ -31,6 +31,7 @@
     activationCount: 0,
     windForce: 0,
     windScale: 1,
+    deltaSeconds: 0,
     activeBeams: [],
     cursor: { x: 0, y: 0 },
     cursorOnCanvas: false,
@@ -59,6 +60,8 @@
     rewindSteps: 0,
     rewindOrigin: null,
     levelIndex: 0,
+    burstParticles: [],
+    completed: false,
     audioEnabled: false,
     audioContext: null,
     masterGain: null
@@ -157,7 +160,7 @@
       filterIndex: 3,
       locks: [
         { x: 930, y: 456, requiredMask: 1 },
-        { x: 1020, y: 512, requiredMask: 4 },
+        { x: 1020, y: 512, requiredMask: 8 },
         { x: 1060, y: 585, requiredMask: 32 }
       ],
       mirrors: [
@@ -403,9 +406,11 @@
   }
 
   function rayObjects() {
-    const prism = prismPosition(gondolas[0]);
     return [
-      { type: "circle", id: "prism", x: prism.x, y: prism.y, radius: 15 },
+      ...gondolas.map(gondola => {
+        const prism = prismPosition(gondola);
+        return { type: "circle", id: `prism:${gondola.id}`, x: prism.x, y: prism.y, radius: 15 };
+      }),
       ...locks.map(lock => ({ type: "circle", id: lock.id, x: lock.x, y: lock.y, radius: lock.radius })),
       ...relays.map(relay => ({ type: "circle", id: relay.id, x: relay.x, y: relay.y, radius: relay.radius })),
       ...mirrors.map(mirror => {
@@ -554,6 +559,54 @@
     }
   }
 
+  function triggerCelebration() {
+    if (state.completed) return;
+    state.completed = true;
+    state.shakeUntil = state.clock + 900;
+    showToast("ALL ELEMENTAL LOCKS CHARGED · SUMMIT SYNCHRONIZED");
+    for (const lock of locks) {
+      for (let i = 0; i < 54 && state.burstParticles.length < 180; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 40 + Math.random() * 180;
+        state.burstParticles.push({
+          x: lock.x,
+          y: lock.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 35,
+          age: 0,
+          life: .8 + Math.random() * .9,
+          color: bands[i % bands.length].color,
+          size: 2 + Math.random() * 3
+        });
+      }
+    }
+  }
+
+  function updateCelebration(deltaSeconds) {
+    const dt = Math.min(deltaSeconds, .04);
+    for (let i = state.burstParticles.length - 1; i >= 0; i -= 1) {
+      const particle = state.burstParticles[i];
+      particle.age += dt;
+      if (particle.age >= particle.life) {
+        state.burstParticles[i] = state.burstParticles[state.burstParticles.length - 1];
+        state.burstParticles.pop();
+        continue;
+      }
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vy += 90 * dt;
+    }
+  }
+
+  function drawCelebration() {
+    for (const particle of state.burstParticles) {
+      ctx.globalAlpha = 1 - particle.age / particle.life;
+      ctx.fillStyle = particle.color;
+      ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawOptics() {
     locks.forEach(lock => { lock.liveMask = 0; });
     const beamStart = { x: emitter.x + 28, y: emitter.y };
@@ -564,16 +617,17 @@
       activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id });
     }
     const prismHit = whitePath[0].hit;
-    if (prismHit.object && prismHit.object.id === "prism") {
-      const prism = prismPosition(gondolas[0]);
-      const filter = filters[gondolas[0].filterIndex];
+    if (prismHit.object && prismHit.object.id.startsWith("prism:")) {
+      const prismGondola = gondolas.find(gondola => `prism:${gondola.id}` === prismHit.object.id);
+      const prism = prismPosition(prismGondola);
+      const filter = filters[prismGondola.filterIndex];
       for (let i = 0; i < bands.length; i += 1) {
         const band = bands[i];
         if (!(filter.mask & band.bit)) continue;
-        const spread = gondolas[0].shutterOpen ? .06 : .012;
-        const angle = emitter.angle + gondolas[0].prismAngle * .18 + (i - 2.5) * spread;
+        const spread = prismGondola.shutterOpen ? .06 : .012;
+        const angle = emitter.angle + prismGondola.prismAngle * .18 + (i - 2.5) * spread;
         const start = { x: prismHit.x + Math.cos(angle) * 5, y: prismHit.y + Math.sin(angle) * 5 };
-        const path = traceRay(start, angle, rayObjects().filter(object => object.id !== "prism"));
+        const path = traceRay(start, angle, rayObjects().filter(object => object.id !== prismHit.object.id));
         for (const segment of path) {
           drawBeam(segment.start, segment.hit, band.color, 9);
           activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id, band: band.name });
@@ -583,9 +637,9 @@
           if (!path.some(segment => segment.hit.object && segment.hit.object.id === lock.id)) continue;
           lock.liveMask |= band.bit;
           if ((lock.requiredMask & band.bit) && Math.abs(lock.tuning) < .24) {
-            lock.charge = Math.min(1, lock.charge + .0018);
+            lock.charge = Math.min(1, lock.charge + .108 * state.deltaSeconds);
           } else {
-            lock.charge = Math.max(0, lock.charge - .0003);
+            lock.charge = Math.max(0, lock.charge - .018 * state.deltaSeconds);
           }
         }
       }
@@ -601,11 +655,12 @@
     }
     state.activeBeams = activeBeams;
     updateLockHud();
+    if (locks.length && locks.every(lock => lock.charge >= 1)) triggerCelebration();
     const marker = prismHit;
     if (marker.normal) {
       ctx.save();
       ctx.translate(marker.x, marker.y);
-      ctx.strokeStyle = marker.object.id === "prism" ? "#bde8ed" : "#efd18b";
+      ctx.strokeStyle = marker.object.id.startsWith("prism:") ? "#bde8ed" : "#efd18b";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
@@ -829,7 +884,7 @@
     updateRewindHud();
     playTone(104, .16, "triangle", .12);
     state.activationCount += 1;
-    state.waves.push({ start: state.clock, amplitude: Math.max(3, Math.min(42, amplitude)) });
+    state.waves.push({ start: state.clock, amplitude: Math.max(3, Math.min(42, amplitude)), hitGondolas: [] });
     if (state.activationCount % 3 === 0) {
       playTone(76, .42, "sawtooth", .16);
       cable.direction *= -1;
@@ -986,6 +1041,7 @@
     for (const gondola of gondolas) drawGondola(gondola);
     drawFilterTray();
     drawDraftPreview();
+    drawCelebration();
     updateInspector();
   }
 
@@ -1078,6 +1134,8 @@
 
   function updateGondolas(deltaSeconds) {
     const dt = Math.min(deltaSeconds, .04);
+    state.deltaSeconds = dt;
+    updateCelebration(dt);
     state.windForce = windAt(state.clock);
     while (state.snow.length < 72) {
       state.snow.push({
@@ -1097,6 +1155,15 @@
     }
     for (const gondola of gondolas) {
       if (state.gondolaDrag && state.gondolaDrag.gondola === gondola) continue;
+      for (const wave of state.waves) {
+        const arrival = gondola.progress * 2500;
+        const elapsed = state.clock - wave.start;
+        if (elapsed >= arrival && elapsed < arrival + 80 && !wave.hitGondolas.includes(gondola.id)) {
+          wave.hitGondolas.push(gondola.id);
+          gondola.angularVelocity -= wave.amplitude * .009;
+          gondola.progressVelocity += cable.direction * wave.amplitude * .001;
+        }
+      }
       const windTorque = state.windForce * Math.sin(gondola.louverAngle + .25) * 1.8;
       gondola.angularVelocity += (-Math.sin(gondola.angle) * 2.15 + windTorque) * dt;
       gondola.angularVelocity *= Math.pow(gondola.damping, dt * 60);
@@ -1245,6 +1312,8 @@
     state.snapshots = [];
     state.rewindSteps = 0;
     state.rewindOrigin = null;
+    state.completed = false;
+    state.burstParticles.length = 0;
     cable.direction = 1;
     emitter.angle = config.emitterAngle;
     locks.splice(0, locks.length, ...config.locks.map((lock, lockIndex) => ({
