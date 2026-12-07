@@ -127,6 +127,25 @@
       emitterAngle: .33,
       gondolaProgress: [.39, .7],
       locks: [{ x: 1050, y: 540, requiredMask: 8 }]
+    },
+    {
+      name: "Ridgeline Gale",
+      windScale: 1.65,
+      emitterAngle: .26,
+      gondolaProgress: [.48, .7],
+      locks: [{ x: 1100, y: 556, requiredMask: 8 }]
+    },
+    {
+      name: "Tri-Prism Relay",
+      windScale: .72,
+      emitterAngle: .26,
+      gondolaProgress: [.48, .7],
+      filterIndex: 3,
+      locks: [
+        { x: 990, y: 456, requiredMask: 1 },
+        { x: 1060, y: 580, requiredMask: 32 }
+      ],
+      mirrors: [{ x: 870, y: 492, angle: -.15, length: 130 }]
     }
   ];
   const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
@@ -366,14 +385,15 @@
 
   function rayObjects() {
     const prism = prismPosition(gondolas[0]);
-    const mirror = mirrors[0];
-    const dx = Math.cos(mirror.angle) * mirror.length / 2;
-    const dy = Math.sin(mirror.angle) * mirror.length / 2;
     return [
       { type: "circle", id: "prism", x: prism.x, y: prism.y, radius: 15 },
       ...locks.map(lock => ({ type: "circle", id: lock.id, x: lock.x, y: lock.y, radius: lock.radius })),
       ...relays.map(relay => ({ type: "circle", id: relay.id, x: relay.x, y: relay.y, radius: relay.radius })),
-      { type: "segment", id: mirror.id, x1: mirror.x - dx, y1: mirror.y - dy, x2: mirror.x + dx, y2: mirror.y + dy },
+      ...mirrors.map(mirror => {
+        const dx = Math.cos(mirror.angle) * mirror.length / 2;
+        const dy = Math.sin(mirror.angle) * mirror.length / 2;
+        return { type: "segment", id: mirror.id, x1: mirror.x - dx, y1: mirror.y - dy, x2: mirror.x + dx, y2: mirror.y + dy };
+      }),
       { type: "obb", id: "cliff", x: 1285, y: 660, width: 240, height: 440, rotation: -.08 }
     ];
   }
@@ -1161,47 +1181,6 @@
         return;
       }
 
-      function loadLevel(index) {
-        const config = levelConfigs[index];
-        if (!config) return;
-        state.levelIndex = index;
-        state.windScale = config.windScale;
-        state.activationCount = 0;
-        state.waves = [];
-        state.snapshots = [];
-        state.rewindSteps = 0;
-        state.rewindOrigin = null;
-        cable.direction = 1;
-        emitter.angle = config.emitterAngle;
-        locks.splice(0, locks.length, ...config.locks.map((lock, lockIndex) => ({
-          id: `L-${String(lockIndex + 1).padStart(2, "0")}`,
-          radius: 25,
-          tuning: 0,
-          charge: 0,
-          liveMask: 0,
-          ...lock
-        })));
-        lockHud.replaceChildren();
-        locks.forEach(addLockHudTab);
-        relays.forEach(relay => { relay.tripped = false; });
-        gondolas.forEach((gondola, gondolaIndex) => {
-          gondola.progress = config.gondolaProgress[gondolaIndex] || .7;
-          gondola.angle = gondolaIndex ? -.08 : .11;
-          gondola.angularVelocity = 0;
-          gondola.progressVelocity = 0;
-          gondola.louverAngle = 0;
-          gondola.prismAngle = 0;
-          gondola.shutterOpen = true;
-          gondola.filterIndex = 0;
-        });
-        state.camera.x = WIDTH / 2;
-        state.camera.y = HEIGHT / 2;
-        state.camera.zoom = 1;
-        levelSelect.value = String(index);
-        updateRewindHud();
-        showToast(`LEVEL ${String(index + 1).padStart(2, "0")} · ${config.name.toUpperCase()}`);
-        draw();
-      }
       cable.x1 = state.architectCableStart.x;
       cable.y1 = state.architectCableStart.y;
       cable.x2 = point.x;
@@ -1234,6 +1213,54 @@
       }
     }
     showToast(`ARCHITECT · ${tool.toUpperCase()} UPDATED`);
+    draw();
+  }
+
+  function loadLevel(index) {
+    const config = levelConfigs[index];
+    if (!config) return;
+    state.levelIndex = index;
+    state.windScale = config.windScale;
+    state.activationCount = 0;
+    state.waves = [];
+    state.snapshots = [];
+    state.rewindSteps = 0;
+    state.rewindOrigin = null;
+    cable.direction = 1;
+    emitter.angle = config.emitterAngle;
+    locks.splice(0, locks.length, ...config.locks.map((lock, lockIndex) => ({
+      id: `L-${String(lockIndex + 1).padStart(2, "0")}`,
+      radius: 25,
+      tuning: 0,
+      charge: 0,
+      liveMask: 0,
+      ...lock
+    })));
+    lockHud.replaceChildren();
+    locks.forEach(addLockHudTab);
+    relays.forEach(relay => { relay.tripped = false; });
+    const levelMirrors = config.mirrors || [{ x: 850, y: 474, angle: .18, length: 130 }];
+    mirrors.splice(0, mirrors.length, ...levelMirrors.map((mirror, mirrorIndex) => ({
+      id: `M-${String(mirrorIndex + 1).padStart(2, "0")}`,
+      length: 130,
+      ...mirror
+    })));
+    gondolas.forEach((gondola, gondolaIndex) => {
+      gondola.progress = config.gondolaProgress[gondolaIndex] || .7;
+      gondola.angle = gondolaIndex ? -.08 : .11;
+      gondola.angularVelocity = 0;
+      gondola.progressVelocity = 0;
+      gondola.louverAngle = 0;
+      gondola.prismAngle = 0;
+      gondola.shutterOpen = true;
+      gondola.filterIndex = config.filterIndex || 0;
+    });
+    state.camera.x = WIDTH / 2;
+    state.camera.y = HEIGHT / 2;
+    state.camera.zoom = 1;
+    levelSelect.value = String(index);
+    updateRewindHud();
+    showToast(`LEVEL ${String(index + 1).padStart(2, "0")} · ${config.name.toUpperCase()}`);
     draw();
   }
 
