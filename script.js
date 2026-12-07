@@ -59,22 +59,18 @@
     radius: 15,
     rotation: 0
   }));
-  const gondolas = [{
-    id: "G-01",
-    cableId: cable.id,
-    progress: .48,
-    angle: .11,
-    angularVelocity: 0,
-    damping: .986,
-    louverAngle: .18,
-    prismAngle: .18,
-    shutterOpen: true,
-    filterIndex: 0,
-    progressVelocity: 0,
-    length: 92,
-    width: 76,
-    height: 58
-  }];
+  const gondolas = [
+    {
+      id: "G-01", cableId: cable.id, progress: .48, angle: .11, angularVelocity: 0,
+      damping: .986, louverAngle: .18, prismAngle: .18, shutterOpen: true,
+      filterIndex: 0, progressVelocity: 0, length: 92, width: 76, height: 58
+    },
+    {
+      id: "G-02", cableId: cable.id, progress: .7, angle: -.08, angularVelocity: 0,
+      damping: .986, louverAngle: -.12, prismAngle: -.12, shutterOpen: false,
+      filterIndex: 0, progressVelocity: 0, length: 86, width: 70, height: 54
+    }
+  ];
   const emitter = { x: 42, y: 272, angle: .26, minAngle: -.2, maxAngle: .82 };
   const bands = [
     { name: "R", color: "#ff5b56", wavelength: 650, bit: 1 },
@@ -630,6 +626,23 @@
     }
     ctx.restore();
     for (const tower of towers) drawTower(tower);
+    for (const t of [.045, .955]) {
+      const x = cable.x1 + (cable.x2 - cable.x1) * t;
+      const y = cable.y1 + (cable.y2 - cable.y1) * t;
+      ctx.strokeStyle = "#b99b62";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y - 11);
+      ctx.lineTo(x - 4, y - 5);
+      ctx.lineTo(x + 1, y - 11);
+      ctx.lineTo(x + 6, y - 5);
+      ctx.lineTo(x + 11, y - 11);
+      ctx.stroke();
+      ctx.fillStyle = "#e3d3a9";
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function cableDistance(point) {
@@ -883,6 +896,34 @@
       gondola.angle += gondola.angularVelocity * dt;
       gondola.progress = Math.max(.06, Math.min(.94, gondola.progress + gondola.progressVelocity * dt));
       gondola.progressVelocity *= Math.pow(.996, dt * 60);
+    }
+    const cableLength = Math.hypot(cable.x2 - cable.x1, cable.y2 - cable.y1);
+    for (let i = 0; i < gondolas.length; i += 1) {
+      const first = gondolas[i];
+      if (first.progress < .075 || first.progress > .925) {
+        first.progress = Math.max(.075, Math.min(.925, first.progress));
+        first.progressVelocity *= -.62;
+        first.angularVelocity += first.progressVelocity * .18;
+      }
+      for (let j = i + 1; j < gondolas.length; j += 1) {
+        const second = gondolas[j];
+        const separation = (second.progress - first.progress) * cableLength;
+        const minimum = (first.width + second.width) * .78;
+        if (Math.abs(separation) < minimum) {
+          const direction = separation >= 0 ? 1 : -1;
+          const correction = (minimum - Math.abs(separation)) / cableLength / 2;
+          first.progress -= direction * correction;
+          second.progress += direction * correction;
+          const incoming = second.progressVelocity - first.progressVelocity;
+          if (incoming * direction < 0) {
+            const impulse = incoming * .82;
+            first.progressVelocity += impulse;
+            second.progressVelocity -= impulse;
+            first.angularVelocity += impulse * direction * .32;
+            second.angularVelocity -= impulse * direction * .32;
+          }
+        }
+      }
     }
   }
 
