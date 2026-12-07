@@ -20,6 +20,7 @@
   const draftToggle = document.querySelector("#draft-toggle");
   const architectToggle = document.querySelector("#architect-toggle");
   const architectTool = document.querySelector("#architect-tool");
+  const levelSelect = document.querySelector("#level-select");
   const rewindButton = document.querySelector("#rewind-button");
   const rewindSlider = document.querySelector("#rewind-slider");
   const rewindLabel = document.querySelector("#rewind-label");
@@ -27,6 +28,7 @@
   const state = {
     activationCount: 0,
     windForce: 0,
+    windScale: 1,
     activeBeams: [],
     cursor: { x: 0, y: 0 },
     cursorOnCanvas: false,
@@ -54,6 +56,7 @@
     snapshots: [],
     rewindSteps: 0,
     rewindOrigin: null,
+    levelIndex: 0,
     audioEnabled: false,
     audioContext: null,
     masterGain: null
@@ -110,6 +113,22 @@
     charge: 0,
     liveMask: 0
   }];
+  const levelConfigs = [
+    {
+      name: "Lower Terminal",
+      windScale: .42,
+      emitterAngle: .26,
+      gondolaProgress: [.48, .7],
+      locks: [{ x: 1100, y: 556, requiredMask: 8 }]
+    },
+    {
+      name: "Switchback Crossing",
+      windScale: .55,
+      emitterAngle: .33,
+      gondolaProgress: [.39, .7],
+      locks: [{ x: 1050, y: 540, requiredMask: 8 }]
+    }
+  ];
   const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
   const relays = [{ id: "R-01", x: 970, y: 506, radius: 16, tripped: false }];
   let hoveredWheel = null;
@@ -521,12 +540,13 @@
           activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id, band: band.name });
           if (segment.hit.object) tripRelayIfNeeded(segment.hit.object.id);
         }
-        if (path.some(segment => segment.hit.object && segment.hit.object.id === locks[0].id)) {
-          locks[0].liveMask |= band.bit;
-          if ((locks[0].requiredMask & band.bit) && Math.abs(locks[0].tuning) < .24) {
-            locks[0].charge = Math.min(1, locks[0].charge + .0018);
+        for (const lock of locks) {
+          if (!path.some(segment => segment.hit.object && segment.hit.object.id === lock.id)) continue;
+          lock.liveMask |= band.bit;
+          if ((lock.requiredMask & band.bit) && Math.abs(lock.tuning) < .24) {
+            lock.charge = Math.min(1, lock.charge + .0018);
           } else {
-            locks[0].charge = Math.max(0, locks[0].charge - .0003);
+            lock.charge = Math.max(0, lock.charge - .0003);
           }
         }
       }
@@ -1076,8 +1096,10 @@
   }
 
   function windAt(time) {
-    return .26 + .43 * (Math.sin(time * .00029) + 1) / 2
-      + .16 * Math.max(0, Math.sin(time * .00009 - 1.2));
+    return state.windScale * (
+      .26 + .43 * (Math.sin(time * .00029) + 1) / 2
+      + .16 * Math.max(0, Math.sin(time * .00009 - 1.2))
+    );
   }
 
   function updateInspector() {
@@ -1137,6 +1159,48 @@
         state.architectCableStart = { x: point.x, y: point.y };
         showToast("CABLE START SET · CLICK AN ENDPOINT");
         return;
+      }
+
+      function loadLevel(index) {
+        const config = levelConfigs[index];
+        if (!config) return;
+        state.levelIndex = index;
+        state.windScale = config.windScale;
+        state.activationCount = 0;
+        state.waves = [];
+        state.snapshots = [];
+        state.rewindSteps = 0;
+        state.rewindOrigin = null;
+        cable.direction = 1;
+        emitter.angle = config.emitterAngle;
+        locks.splice(0, locks.length, ...config.locks.map((lock, lockIndex) => ({
+          id: `L-${String(lockIndex + 1).padStart(2, "0")}`,
+          radius: 25,
+          tuning: 0,
+          charge: 0,
+          liveMask: 0,
+          ...lock
+        })));
+        lockHud.replaceChildren();
+        locks.forEach(addLockHudTab);
+        relays.forEach(relay => { relay.tripped = false; });
+        gondolas.forEach((gondola, gondolaIndex) => {
+          gondola.progress = config.gondolaProgress[gondolaIndex] || .7;
+          gondola.angle = gondolaIndex ? -.08 : .11;
+          gondola.angularVelocity = 0;
+          gondola.progressVelocity = 0;
+          gondola.louverAngle = 0;
+          gondola.prismAngle = 0;
+          gondola.shutterOpen = true;
+          gondola.filterIndex = 0;
+        });
+        state.camera.x = WIDTH / 2;
+        state.camera.y = HEIGHT / 2;
+        state.camera.zoom = 1;
+        levelSelect.value = String(index);
+        updateRewindHud();
+        showToast(`LEVEL ${String(index + 1).padStart(2, "0")} · ${config.name.toUpperCase()}`);
+        draw();
       }
       cable.x1 = state.architectCableStart.x;
       cable.y1 = state.architectCableStart.y;
@@ -1522,6 +1586,7 @@
     state.architectCableStart = null;
     showToast(state.architectMode ? "ARCHITECT MODE · CHOOSE A PLACEMENT TOOL" : "ARCHITECT MODE CLOSED");
   });
+  levelSelect.addEventListener("change", () => loadLevel(Number(levelSelect.value)));
   draftToggle.addEventListener("click", () => {
     state.drafting = !state.drafting;
     draftToggle.setAttribute("aria-pressed", String(state.drafting));
@@ -1549,6 +1614,7 @@
   });
   window.addEventListener("resize", resize);
 
+  loadLevel(0);
   resize();
   window.requestAnimationFrame(function frame(time) {
     updateGondolas(lastFrame ? (time - lastFrame) / 1000 : 0);
