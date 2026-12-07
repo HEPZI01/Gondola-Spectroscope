@@ -25,6 +25,7 @@
     camera: { x: WIDTH / 2, y: HEIGHT / 2, zoom: 1 },
     panPointer: null,
     cableDrag: null,
+    gondolaDrag: null,
     waves: [],
     ignoreCableClickUntil: 0,
     clock: 0
@@ -44,7 +45,19 @@
     radius: 15,
     rotation: 0
   }));
+  const gondolas = [{
+    id: "G-01",
+    cableId: cable.id,
+    progress: .48,
+    angle: .11,
+    angularVelocity: 0,
+    damping: .986,
+    length: 92,
+    width: 76,
+    height: 58
+  }];
   let hoveredWheel = null;
+  let lastFrame = 0;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -265,7 +278,65 @@
       state.dpr * (HEIGHT / 2 - camera.y * camera.zoom));
     drawBackground();
     drawCable();
+    for (const gondola of gondolas) drawGondola(gondola);
     updateInspector();
+  }
+
+  function gondolaPosition(gondola) {
+    const pivot = {
+      x: cable.x1 + (cable.x2 - cable.x1) * gondola.progress,
+      y: cable.y1 + (cable.y2 - cable.y1) * gondola.progress
+    };
+    return {
+      pivot,
+      x: pivot.x + Math.sin(gondola.angle) * gondola.length,
+      y: pivot.y + Math.cos(gondola.angle) * gondola.length
+    };
+  }
+
+  function drawGondola(gondola) {
+    const position = gondolaPosition(gondola);
+    ctx.save();
+    ctx.strokeStyle = "#b9a16d";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(position.pivot.x, position.pivot.y);
+    ctx.lineTo(position.x, position.y - 20);
+    ctx.stroke();
+    ctx.translate(position.x, position.y);
+    ctx.rotate(gondola.angle * .38);
+    ctx.fillStyle = "rgba(10,18,27,.56)";
+    ctx.beginPath();
+    ctx.ellipse(0, 29, 49, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#b99b62";
+    ctx.beginPath();
+    ctx.roundRect(-gondola.width / 2, -gondola.height / 2, gondola.width, gondola.height, 10);
+    ctx.fill();
+    ctx.strokeStyle = "#ead9b5";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#9bb7c5";
+    ctx.beginPath();
+    ctx.roundRect(-gondola.width / 2 + 7, -gondola.height / 2 + 7, gondola.width - 14, gondola.height - 20, 6);
+    ctx.fill();
+    ctx.fillStyle = "rgba(25,42,57,.56)";
+    ctx.fillRect(-gondola.width / 2 + 6, 1, gondola.width - 12, 4);
+    ctx.fillStyle = "#f3e7c7";
+    ctx.font = "9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(gondola.id, 0, 31);
+    ctx.restore();
+  }
+
+  function updateGondolas(deltaSeconds) {
+    const dt = Math.min(deltaSeconds, .04);
+    for (const gondola of gondolas) {
+      if (state.gondolaDrag && state.gondolaDrag.gondola === gondola) continue;
+      gondola.angularVelocity += -Math.sin(gondola.angle) * 2.15 * dt;
+      gondola.angularVelocity *= Math.pow(gondola.damping, dt * 60);
+      gondola.angle += gondola.angularVelocity * dt;
+    }
   }
 
   function updateInspector() {
@@ -320,6 +391,20 @@
     state.cursor.y = point.y;
     state.cursorOnCanvas = true;
     hoveredWheel = wheels.find(wheel => Math.hypot(wheel.x - point.x, wheel.y - point.y) < wheel.radius + 10) || null;
+    if (state.gondolaDrag) {
+      const gondola = state.gondolaDrag.gondola;
+      const position = gondolaPosition(gondola);
+      const angle = Math.atan2(point.x - position.pivot.x, point.y - position.pivot.y);
+      const now = performance.now();
+      const elapsed = Math.max(.001, (now - state.gondolaDrag.time) / 1000);
+      let difference = angle - gondola.angle;
+      while (difference > Math.PI) difference -= Math.PI * 2;
+      while (difference < -Math.PI) difference += Math.PI * 2;
+      gondola.angularVelocity = difference / elapsed * .18;
+      gondola.angle = angle;
+      state.gondolaDrag.time = now;
+      draw();
+    }
     updateInspector();
     draw();
   });
@@ -336,7 +421,15 @@
       canvas.style.cursor = "grabbing";
     } else if (event.button === 0) {
       const point = pointerPosition(event);
-      if (cableDistance(point) < 20) {
+      const grabbedGondola = gondolas.find(gondola => {
+        const position = gondolaPosition(gondola);
+        return Math.hypot(point.x - position.x, point.y - position.y) < 48;
+      });
+      if (grabbedGondola) {
+        state.gondolaDrag = { gondola: grabbedGondola, time: performance.now() };
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = "grabbing";
+      } else if (cableDistance(point) < 20) {
         const projection = ((point.x - cable.x1) * (cable.x2 - cable.x1) + (point.y - cable.y1) * (cable.y2 - cable.y1))
           / ((cable.x2 - cable.x1) ** 2 + (cable.y2 - cable.y1) ** 2);
         const cableY = cable.y1 + (cable.y2 - cable.y1) * projection;
@@ -347,6 +440,11 @@
     }
   });
   canvas.addEventListener("pointerup", event => {
+    if (state.gondolaDrag) {
+      state.gondolaDrag = null;
+      canvas.style.cursor = "crosshair";
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    }
     if (state.cableDrag) {
       activateCable(state.cableDrag.amplitude);
       state.cableDrag = null;
@@ -383,6 +481,8 @@
 
   resize();
   window.requestAnimationFrame(function frame(time) {
+    updateGondolas(lastFrame ? (time - lastFrame) / 1000 : 0);
+    lastFrame = time;
     state.clock = time;
     draw();
     window.requestAnimationFrame(frame);
