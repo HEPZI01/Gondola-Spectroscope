@@ -28,6 +28,7 @@
     gondolaDrag: null,
     emitterDrag: false,
     prismDrag: null,
+    mirrorDrag: null,
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
@@ -78,6 +79,7 @@
     requiredMask: 0b001000,
     charge: 0
   }];
+  const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
   let hoveredWheel = null;
   let lastFrame = 0;
 
@@ -193,11 +195,55 @@
 
   function rayObjects() {
     const prism = prismPosition(gondolas[0]);
+    const mirror = mirrors[0];
+    const dx = Math.cos(mirror.angle) * mirror.length / 2;
+    const dy = Math.sin(mirror.angle) * mirror.length / 2;
     return [
       { type: "circle", id: "prism", x: prism.x, y: prism.y, radius: 15 },
       ...locks.map(lock => ({ type: "circle", id: lock.id, x: lock.x, y: lock.y, radius: lock.radius })),
+      { type: "segment", id: mirror.id, x1: mirror.x - dx, y1: mirror.y - dy, x2: mirror.x + dx, y2: mirror.y + dy },
       { type: "obb", id: "cliff", x: 1285, y: 660, width: 240, height: 440, rotation: -.08 }
     ];
+  }
+
+  function traceRay(origin, angle, objects, maxBounces = 6) {
+    const segments = [];
+    let start = origin;
+    let direction = angle;
+    for (let bounce = 0; bounce <= maxBounces; bounce += 1) {
+      const hit = castRay(start, direction, 1800, objects);
+      segments.push({ start, hit });
+      if (!hit.object || !hit.object.id.startsWith("M-") || bounce === maxBounces || !hit.normal) break;
+      const dx = Math.cos(direction);
+      const dy = Math.sin(direction);
+      const dot = dx * hit.normal.x + dy * hit.normal.y;
+      direction = Math.atan2(dy - 2 * dot * hit.normal.y, dx - 2 * dot * hit.normal.x);
+      start = { x: hit.x + Math.cos(direction), y: hit.y + Math.sin(direction) };
+    }
+    return segments;
+  }
+
+  function drawMirror(mirror) {
+    ctx.save();
+    ctx.translate(mirror.x, mirror.y);
+    ctx.rotate(mirror.angle);
+    ctx.strokeStyle = "#d7d2c4";
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(-mirror.length / 2, 0);
+    ctx.lineTo(mirror.length / 2, 0);
+    ctx.stroke();
+    ctx.strokeStyle = "#80b9c5";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-mirror.length / 2 + 5, -2);
+    ctx.lineTo(mirror.length / 2 - 5, -2);
+    ctx.stroke();
+    ctx.fillStyle = "#d4b674";
+    ctx.beginPath();
+    ctx.arc(mirror.length / 2, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawBeam(start, hit, color, glowWidth = 12) {
@@ -238,20 +284,25 @@
 
   function drawOptics() {
     const beamStart = { x: emitter.x + 28, y: emitter.y };
-    const hit = castRay(beamStart, emitter.angle, 1800, rayObjects());
     const activeBeams = [];
-    drawBeam(beamStart, hit, "#fff5d8", 17);
-    activeBeams.push({ x1: beamStart.x, y1: beamStart.y, x2: hit.x, y2: hit.y, hit: hit.object && hit.object.id });
-    if (hit.object && hit.object.id === "prism") {
+    const whitePath = traceRay(beamStart, emitter.angle, rayObjects());
+    for (const segment of whitePath) {
+      drawBeam(segment.start, segment.hit, "#fff5d8", 17);
+      activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id });
+    }
+    const prismHit = whitePath[0].hit;
+    if (prismHit.object && prismHit.object.id === "prism") {
       const prism = prismPosition(gondolas[0]);
       for (let i = 0; i < bands.length; i += 1) {
         const band = bands[i];
         const angle = emitter.angle + gondolas[0].prismAngle * .18 + (i - 2.5) * .035;
-        const start = { x: hit.x + Math.cos(angle) * 5, y: hit.y + Math.sin(angle) * 5 };
-        const outputHit = castRay(start, angle, 1500, rayObjects().filter(object => object.id !== "prism"));
-        drawBeam(start, outputHit, band.color, 9);
-        activeBeams.push({ x1: start.x, y1: start.y, x2: outputHit.x, y2: outputHit.y, hit: outputHit.object && outputHit.object.id, band: band.name });
-        if (outputHit.object && outputHit.object.id === locks[0].id && (locks[0].requiredMask & band.bit)) {
+        const start = { x: prismHit.x + Math.cos(angle) * 5, y: prismHit.y + Math.sin(angle) * 5 };
+        const path = traceRay(start, angle, rayObjects().filter(object => object.id !== "prism"));
+        for (const segment of path) {
+          drawBeam(segment.start, segment.hit, band.color, 9);
+          activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id, band: band.name });
+        }
+        if (path.some(segment => segment.hit.object && segment.hit.object.id === locks[0].id) && (locks[0].requiredMask & band.bit)) {
           locks[0].charge = Math.min(1, locks[0].charge + .0018);
         }
       }
@@ -264,10 +315,11 @@
       }
     }
     state.activeBeams = activeBeams;
-    if (hit.normal) {
+    const marker = prismHit;
+    if (marker.normal) {
       ctx.save();
-      ctx.translate(hit.x, hit.y);
-      ctx.strokeStyle = hit.object.id === "prism" ? "#bde8ed" : "#efd18b";
+      ctx.translate(marker.x, marker.y);
+      ctx.strokeStyle = marker.object.id === "prism" ? "#bde8ed" : "#efd18b";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
@@ -280,7 +332,7 @@
       ctx.moveTo(0, 5);
       ctx.lineTo(0, 12);
       ctx.moveTo(0, 0);
-      ctx.lineTo(hit.normal.x * 17, hit.normal.y * 17);
+      ctx.lineTo(marker.normal.x * 17, marker.normal.y * 17);
       ctx.stroke();
       ctx.restore();
     }
@@ -326,6 +378,9 @@
   if (state.emitterDrag) {
     emitter.angle = Math.max(emitter.minAngle, Math.min(emitter.maxAngle, Math.atan2(point.y - emitter.y, point.x - emitter.x)));
     draw();
+  }
+  if (state.mirrorDrag) {
+    state.mirrorDrag.angle = Math.atan2(point.y - state.mirrorDrag.y, point.x - state.mirrorDrag.x);
   }
   if (state.prismDrag) {
     const prism = prismPosition(state.prismDrag.gondola);
@@ -543,6 +598,7 @@
     drawBackground();
     drawSnow();
     drawCable();
+    for (const mirror of mirrors) drawMirror(mirror);
     drawOptics();
     for (const lock of locks) drawLock(lock);
     for (const gondola of gondolas) drawGondola(gondola);
@@ -745,6 +801,18 @@
         canvas.style.cursor = "crosshair";
         return;
       }
+      const mirror = mirrors.find(item => {
+        const handleX = item.x + Math.cos(item.angle) * item.length / 2;
+        const handleY = item.y + Math.sin(item.angle) * item.length / 2;
+        return Math.hypot(point.x - handleX, point.y - handleY) < 22
+          || Math.hypot(point.x - item.x, point.y - item.y) < item.length / 2;
+      });
+      if (mirror) {
+        state.mirrorDrag = mirror;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = "grabbing";
+        return;
+      }
       const grabbedPrism = gondolas.find(gondola => {
         const prism = prismPosition(gondola);
         return Math.hypot(point.x - prism.x, point.y - prism.y) < 20;
@@ -786,6 +854,7 @@
   canvas.addEventListener("pointerup", event => {
     state.emitterDrag = false;
     state.prismDrag = null;
+    state.mirrorDrag = null;
     if (state.gondolaDrag) {
       state.gondolaDrag = null;
       canvas.style.cursor = "crosshair";
