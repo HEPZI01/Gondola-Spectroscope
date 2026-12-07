@@ -80,6 +80,7 @@ button { font: inherit; }
   font: 10px "DM Mono", Consolas, monospace;
   letter-spacing: .08em;
 }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
 .quiet-button:hover, .quiet-button[aria-pressed="true"] {
   border-color: #c6a96f;
   color: #ead9ae;

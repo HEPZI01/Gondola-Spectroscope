@@ -16,6 +16,7 @@
   const windValue = document.querySelector("#wind-value");
   const windNeedle = document.querySelector("#wind-needle");
   const windForecast = document.querySelector("#wind-forecast");
+  const audioToggle = document.querySelector("#audio-toggle");
 
   const state = {
     activationCount: 0,
@@ -40,7 +41,10 @@
     snow: [],
     ignoreCableClickUntil: 0,
     clock: 0,
-    shakeUntil: 0
+    shakeUntil: 0,
+    audioEnabled: false,
+    audioContext: null,
+    masterGain: null
   };
 
   const cable = { id: "C-01", x1: 122, y1: 380, x2: 1158, y2: 310, direction: 1 };
@@ -661,9 +665,11 @@
   }
 
   function activateCable(amplitude) {
+    playTone(104, .16, "triangle", .12);
     state.activationCount += 1;
     state.waves.push({ start: state.clock, amplitude: Math.max(3, Math.min(42, amplitude)) });
     if (state.activationCount % 3 === 0) {
+      playTone(76, .42, "sawtooth", .16);
       cable.direction *= -1;
       gondolas.forEach(gondola => {
         gondola.progressVelocity += cable.direction * .24;
@@ -1039,6 +1045,55 @@
     showToast.timeout = window.setTimeout(() => toast.classList.remove("visible"), 1500);
   }
 
+  function initializeAudio() {
+    if (state.audioContext) return true;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      showToast("WEB AUDIO IS NOT AVAILABLE IN THIS BROWSER");
+      return false;
+    }
+    state.audioContext = new AudioContextClass();
+    state.masterGain = state.audioContext.createGain();
+    state.masterGain.gain.value = .2;
+    state.masterGain.connect(state.audioContext.destination);
+
+    const ambient = state.audioContext.createOscillator();
+    const ambientGain = state.audioContext.createGain();
+    const filter = state.audioContext.createBiquadFilter();
+    ambient.type = "sawtooth";
+    ambient.frequency.value = 58;
+    filter.type = "lowpass";
+    filter.frequency.value = 150;
+    ambientGain.gain.value = .026;
+    ambient.connect(filter);
+    filter.connect(ambientGain);
+    ambientGain.connect(state.masterGain);
+    ambient.start();
+    return true;
+  }
+
+  function playTone(frequency, duration, waveform = "sine", volume = .1) {
+    if (!state.audioEnabled || !state.audioContext) return;
+    const now = state.audioContext.currentTime;
+    const oscillator = state.audioContext.createOscillator();
+    const gain = state.audioContext.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(state.masterGain);
+    oscillator.start(now);
+    oscillator.stop(now + duration);
+  }
+
+  function playLockChord(lock) {
+    const notes = [261.63, 293.66, 329.63, 349.23, 392, 440];
+    bands.forEach((band, index) => {
+      if (lock.requiredMask & band.bit) playTone(notes[index], .8, "sine", .08);
+    });
+  }
+
   canvas.addEventListener("pointermove", event => {
     if (state.panPointer) {
       const rect = canvas.getBoundingClientRect();
@@ -1294,11 +1349,20 @@
     }
   });
   debugToggle.addEventListener("click", () => setDebug(!state.debug));
+  audioToggle.addEventListener("click", async () => {
+    if (!initializeAudio()) return;
+    state.audioEnabled = !state.audioEnabled;
+    if (state.audioEnabled) await state.audioContext.resume();
+    state.masterGain.gain.value = state.audioEnabled ? .2 : 0;
+    audioToggle.textContent = state.audioEnabled ? "AUDIO ON" : "AUDIO OFF";
+    audioToggle.setAttribute("aria-pressed", String(state.audioEnabled));
+  });
   lockHud.addEventListener("click", event => {
     const button = event.target.closest("[data-lock-id]");
     if (!button) return;
     const lock = locks.find(item => item.id === button.dataset.lockId);
     if (lock) {
+      playLockChord(lock);
       state.camera.x = lock.x;
       state.camera.y = lock.y;
       state.camera.zoom = 1.65;

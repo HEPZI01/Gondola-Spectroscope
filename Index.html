@@ -15,7 +15,10 @@
         <span>GONDOLA <b>SPECTROSCOPE</b></span>
       </a>
       <div class="topbar-status"><span class="live-dot"></span> ALPINE RESEARCH STATION</div>
-      <button id="debug-toggle" class="quiet-button" type="button" aria-pressed="false">DEBUG <kbd>~</kbd></button>
+      <div class="topbar-actions">
+        <button id="audio-toggle" class="quiet-button" type="button" aria-pressed="false">AUDIO OFF</button>
+        <button id="debug-toggle" class="quiet-button" type="button" aria-pressed="false">DEBUG <kbd>~</kbd></button>
+      </div>
     </header>
     <section class="viewport" aria-label="Interactive Gondola Spectroscope game">
       <canvas id="game" width="1280" height="720" aria-label="Interactive alpine cableway game canvas"></canvas>
