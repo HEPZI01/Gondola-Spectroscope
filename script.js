@@ -744,6 +744,17 @@
     ctx.beginPath();
     ctx.arc(0, 0, 4, 0, Math.PI * 2);
     ctx.fill();
+    const warning = state.activationCount % 3 === 2;
+    for (let marker = 0; marker < 3; marker += 1) {
+      const angle = -Math.PI / 2 + marker * Math.PI / 3;
+      ctx.fillStyle = marker === (state.activationCount + 2) % 3
+        ? (warning ? `rgba(255,73,71,${.55 + .4 * Math.sin(state.clock * .012)})` : "#f2d89a")
+        : "rgba(224,211,182,.42)";
+      ctx.font = "7px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(["I", "II", "III"][marker],
+        Math.cos(angle) * 25, Math.sin(angle) * 25 + 2);
+    }
     ctx.restore();
 
     if (highlighted) {
