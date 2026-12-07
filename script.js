@@ -13,6 +13,9 @@
   const debugCursor = document.querySelector("#debug-cursor");
   const toast = document.querySelector("#toast");
   const lockHud = document.querySelector("#spectrometer-hud");
+  const windValue = document.querySelector("#wind-value");
+  const windNeedle = document.querySelector("#wind-needle");
+  const windForecast = document.querySelector("#wind-forecast");
 
   const state = {
     activationCount: 0,
@@ -707,6 +710,26 @@
     ctx.textAlign = "center";
     ctx.fillText(tower.id, 0, tower.height + 24);
     ctx.restore();
+    const sockX = tower.x - 20;
+    const sockY = tower.y - 27;
+    const sockAngle = state.windForce * .45 * Math.sin(state.clock * .001 + tower.x);
+    ctx.save();
+    ctx.translate(sockX, sockY);
+    ctx.strokeStyle = "#d5d0c0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(0, 9);
+    ctx.stroke();
+    ctx.rotate(sockAngle);
+    ctx.fillStyle = "#d16d63";
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(21, -6);
+    ctx.lineTo(0, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
     const brakeX = tower.x + 37;
     const brakeY = tower.y + 105;
     const brakePull = tower.brake.tension;
@@ -886,8 +909,7 @@
 
   function updateGondolas(deltaSeconds) {
     const dt = Math.min(deltaSeconds, .04);
-    state.windForce = .26 + .43 * (Math.sin(state.clock * .00029) + 1) / 2
-      + .16 * Math.max(0, Math.sin(state.clock * .00009 - 1.2));
+    state.windForce = windAt(state.clock);
     while (state.snow.length < 72) {
       state.snow.push({
         x: Math.random() * 2600 - 700,
@@ -943,6 +965,11 @@
     }
   }
 
+  function windAt(time) {
+    return .26 + .43 * (Math.sin(time * .00029) + 1) / 2
+      + .16 * Math.max(0, Math.sin(time * .00009 - 1.2));
+  }
+
   function updateInspector() {
     debugActivation.textContent = String(state.activationCount);
     debugWind.textContent = state.windForce.toFixed(2);
@@ -950,6 +977,16 @@
     debugCursor.textContent = state.cursorOnCanvas
       ? `${Math.round(state.cursor.x)}, ${Math.round(state.cursor.y)}`
       : "—, —";
+    windValue.textContent = `WIND ${state.windForce.toFixed(2)}`;
+    windNeedle.style.transform = `rotate(${(state.windForce - .45) * 125}deg)`;
+    if (!windForecast.childElementCount) {
+      for (let i = 0; i < 8; i += 1) windForecast.append(document.createElement("i"));
+    }
+    Array.from(windForecast.children).forEach((bar, index) => {
+      const forecast = windAt(state.clock + (index + 1) * 1250);
+      bar.style.height = `${Math.round(3 + forecast * 15)}px`;
+      bar.classList.toggle("gust", forecast > .58);
+    });
   }
 
   function updateLockHud() {

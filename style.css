@@ -121,6 +121,58 @@ kbd {
 .lock-tab span { font: 8px "DM Mono", Consolas, monospace; letter-spacing: .08em; }
 .lock-tab .lock-live { color: #93a2a9; }
 .lock-tab .lock-live.active { color: #d7edbe; }
+.wind-hud {
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(208,181,125,.42);
+  border-radius: 6px;
+  background: rgba(14,23,34,.86);
+  pointer-events: none;
+}
+.wind-dial {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 2px solid #c5a669;
+  border-radius: 50%;
+}
+.wind-dial::before, .wind-dial::after {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #e7d6a8;
+  content: "";
+}
+.wind-dial::after {
+  top: 2px;
+  left: 17px;
+  width: 5px;
+  height: 5px;
+  background: #dd7770;
+}
+.wind-dial span {
+  position: absolute;
+  top: 19px;
+  left: 19px;
+  width: 15px;
+  height: 2px;
+  background: #f0d998;
+  transform-origin: 0 50%;
+}
+.wind-readout { display: grid; gap: 4px; }
+.wind-readout b, .wind-readout small { color: #c9c4b8; font: 8px "DM Mono", Consolas, monospace; letter-spacing: .08em; }
+.wind-forecast { height: 18px; display: flex; align-items: end; gap: 3px; }
+.wind-forecast i { width: 8px; min-height: 3px; border-radius: 2px 2px 0 0; background: #6ea7a1; }
+.wind-forecast i.gust { background: #d59163; }
 canvas {
   display: block;
   width: 100%;
@@ -180,4 +232,5 @@ canvas {
   .debug-panel { top: 8px; left: 8px; transform: scale(.85); transform-origin: top left; }
   .spectrometer-hud { top: 8px; right: 8px; gap: 4px; }
   .lock-tab { min-width: 95px; padding: 6px; }
+  .wind-hud { bottom: 8px; left: 8px; transform: scale(.85); transform-origin: bottom left; }
 }
