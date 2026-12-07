@@ -34,7 +34,8 @@
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
-    clock: 0
+    clock: 0,
+    shakeUntil: 0
   };
 
   const cable = { id: "C-01", x1: 122, y1: 380, x2: 1158, y2: 310, direction: 1 };
@@ -91,6 +92,7 @@
     charge: 0
   }];
   const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
+  const relays = [{ id: "R-01", x: 970, y: 506, radius: 16, tripped: false }];
   let hoveredWheel = null;
   let lastFrame = 0;
 
@@ -249,6 +251,7 @@
     return [
       { type: "circle", id: "prism", x: prism.x, y: prism.y, radius: 15 },
       ...locks.map(lock => ({ type: "circle", id: lock.id, x: lock.x, y: lock.y, radius: lock.radius })),
+      ...relays.map(relay => ({ type: "circle", id: relay.id, x: relay.x, y: relay.y, radius: relay.radius })),
       { type: "segment", id: mirror.id, x1: mirror.x - dx, y1: mirror.y - dy, x2: mirror.x + dx, y2: mirror.y + dy },
       { type: "obb", id: "cliff", x: 1285, y: 660, width: 240, height: 440, rotation: -.08 }
     ];
@@ -292,6 +295,35 @@
     ctx.arc(mirror.length / 2, 0, 7, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  function drawRelay(relay) {
+    ctx.save();
+    ctx.translate(relay.x, relay.y);
+    ctx.fillStyle = relay.tripped ? "#9d3e42" : "#59666b";
+    ctx.beginPath();
+    ctx.arc(0, 0, relay.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = relay.tripped ? "#ff8176" : "#d3b77b";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = relay.tripped ? "#ffb2a7" : "#ead9ae";
+    ctx.fillRect(-3, -5, 6, 12);
+    ctx.fillStyle = "#e3d6b8";
+    ctx.font = "8px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(relay.tripped ? "RESET" : relay.id, 0, 30);
+    ctx.restore();
+  }
+
+  function tripRelayIfNeeded(id) {
+    const relay = relays.find(item => item.id === id);
+    if (relay && !relay.tripped && state.windForce > .56) {
+      relay.tripped = true;
+      locks.forEach(lock => { lock.charge = Math.max(0, lock.charge - .3); });
+      state.shakeUntil = state.clock + 650;
+      showToast("OVERLOAD RELAY TRIPPED · CLICK BREAKER TO RESET");
+    }
   }
 
   function drawBeam(start, hit, color, glowWidth = 12) {
@@ -384,6 +416,7 @@
         for (const segment of path) {
           drawBeam(segment.start, segment.hit, band.color, 9);
           activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id, band: band.name });
+          if (segment.hit.object) tripRelayIfNeeded(segment.hit.object.id);
         }
         if (path.some(segment => segment.hit.object && segment.hit.object.id === locks[0].id)) {
           if ((locks[0].requiredMask & band.bit) && Math.abs(locks[0].tuning) < .24) {
@@ -686,13 +719,15 @@
     ctx.fillStyle = "#111b31";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     const camera = state.camera;
+    const shake = state.clock < state.shakeUntil ? 4 * Math.sin(state.clock * .08) : 0;
     ctx.setTransform(state.dpr * camera.zoom, 0, 0, state.dpr * camera.zoom,
-      state.dpr * (WIDTH / 2 - camera.x * camera.zoom),
-      state.dpr * (HEIGHT / 2 - camera.y * camera.zoom));
+      state.dpr * (WIDTH / 2 - camera.x * camera.zoom + shake),
+      state.dpr * (HEIGHT / 2 - camera.y * camera.zoom + shake * .45));
     drawBackground();
     drawSnow();
     drawCable();
     for (const mirror of mirrors) drawMirror(mirror);
+    for (const relay of relays) drawRelay(relay);
     drawOptics();
     for (const lock of locks) drawLock(lock);
     for (const gondola of gondolas) drawGondola(gondola);
@@ -860,6 +895,14 @@
       draw();
     }
     const point = pointerPosition(event);
+    const breaker = relays.find(relay => Math.hypot(point.x - relay.x, point.y - relay.y) < 27);
+    if (breaker && breaker.tripped) {
+      breaker.tripped = false;
+      state.shakeUntil = 0;
+      showToast("BREAKER RESET · RELAY RE-ARMED");
+      draw();
+      return;
+    }
     if (state.cableDrag) {
       state.cableDrag.amplitude = point.y - state.cableDrag.anchorY;
       draw();
