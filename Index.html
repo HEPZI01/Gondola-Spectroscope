@@ -41,6 +41,11 @@
       <span>DRAG A CABLE TO PLUCK · SCROLL TO ZOOM · MIDDLE-DRAG TO PAN</span>
       <span class="key-hint">PRESS <kbd>~</kbd> FOR LIVE STATE</span>
     </footer>
+    <div class="rewind-controls">
+      <button id="rewind-button" class="quiet-button" type="button" disabled>↶ REWIND</button>
+      <input id="rewind-slider" type="range" min="0" max="0" value="0" aria-label="Rewind activations">
+      <span id="rewind-label">NO SNAPSHOTS</span>
+    </div>
   </main>
   <script src="script.js"></script>
 </body>

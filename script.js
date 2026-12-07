@@ -18,6 +18,9 @@
   const windForecast = document.querySelector("#wind-forecast");
   const audioToggle = document.querySelector("#audio-toggle");
   const draftToggle = document.querySelector("#draft-toggle");
+  const rewindButton = document.querySelector("#rewind-button");
+  const rewindSlider = document.querySelector("#rewind-slider");
+  const rewindLabel = document.querySelector("#rewind-label");
 
   const state = {
     activationCount: 0,
@@ -44,6 +47,9 @@
     clock: 0,
     shakeUntil: 0,
     drafting: false,
+    snapshots: [],
+    rewindSteps: 0,
+    rewindOrigin: null,
     audioEnabled: false,
     audioContext: null,
     masterGain: null
@@ -116,6 +122,50 @@
     draw();
   }
 
+  function captureSnapshot() {
+    return JSON.parse(JSON.stringify({
+      activationCount: state.activationCount,
+      cableDirection: cable.direction,
+      gondolas,
+      locks,
+      mirrors,
+      emitterAngle: emitter.angle,
+      relays
+    }));
+  }
+
+  function restoreSnapshot(snapshot) {
+    state.activationCount = snapshot.activationCount;
+    cable.direction = snapshot.cableDirection;
+    snapshot.gondolas.forEach((value, index) => Object.assign(gondolas[index], value));
+    snapshot.locks.forEach((value, index) => Object.assign(locks[index], value));
+    snapshot.mirrors.forEach((value, index) => Object.assign(mirrors[index], value));
+    snapshot.relays.forEach((value, index) => Object.assign(relays[index], value));
+    emitter.angle = snapshot.emitterAngle;
+    draw();
+  }
+
+  function applyRewindSteps(steps) {
+    if (!state.rewindOrigin && steps > 0) state.rewindOrigin = captureSnapshot();
+    state.rewindSteps = steps;
+    if (steps === 0) {
+      if (state.rewindOrigin) restoreSnapshot(state.rewindOrigin);
+      state.rewindOrigin = null;
+    } else {
+      restoreSnapshot(state.snapshots[state.snapshots.length - steps]);
+    }
+    updateRewindHud();
+  }
+
+  function updateRewindHud() {
+    rewindSlider.max = String(state.snapshots.length);
+    rewindSlider.value = String(Math.min(state.rewindSteps, state.snapshots.length));
+    rewindButton.disabled = state.snapshots.length === 0 || state.rewindSteps >= state.snapshots.length;
+    rewindLabel.textContent = state.snapshots.length
+      ? `${state.rewindSteps ? `−${state.rewindSteps} ` : ""}${state.snapshots.length} RECORDED`
+      : "NO SNAPSHOTS";
+  }
+
   function drawDraftPreview() {
     if (!state.drafting) return;
     const start = { x: emitter.x + 28, y: emitter.y };
@@ -166,6 +216,14 @@
       ctx.fillStyle = filter.tint;
       ctx.font = "9px monospace";
       ctx.fillText(filter.name, cardX + 8, y + 9);
+    });
+    rewindSlider.addEventListener("input", () => {
+      applyRewindSteps(Number(rewindSlider.value));
+    });
+    rewindButton.addEventListener("click", () => {
+      const steps = Math.min(state.snapshots.length, Math.max(1, state.rewindSteps + 1));
+      rewindSlider.value = String(steps);
+      applyRewindSteps(steps);
     });
     window.addEventListener("keyup", event => {
       if (event.key === "Shift") {
@@ -698,6 +756,14 @@
   }
 
   function activateCable(amplitude) {
+    if (state.rewindSteps > 0) {
+      state.snapshots.splice(state.snapshots.length - state.rewindSteps);
+      state.rewindSteps = 0;
+      state.rewindOrigin = null;
+    }
+    state.snapshots.push(captureSnapshot());
+    if (state.snapshots.length > 10) state.snapshots.shift();
+    updateRewindHud();
     playTone(104, .16, "triangle", .12);
     state.activationCount += 1;
     state.waves.push({ start: state.clock, amplitude: Math.max(3, Math.min(42, amplitude)) });

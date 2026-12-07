@@ -183,6 +183,21 @@ canvas {
   cursor: crosshair;
 }
 .bottom-bar { min-height: 42px; border-top: 1px solid rgba(255,255,255,.06); }
+.rewind-controls {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 20px;
+  border-top: 1px solid rgba(255,255,255,.05);
+  color: #788596;
+  background: #101925;
+  font: 9px "DM Mono", Consolas, monospace;
+}
+.rewind-controls input { width: min(220px, 30vw); accent-color: #c6a96f; }
+.rewind-controls .quiet-button { padding: 5px 8px; }
+.rewind-controls .quiet-button:disabled { opacity: .4; cursor: default; }
 .key-hint { color: #606f80; }
 .debug-panel {
   position: absolute;
