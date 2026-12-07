@@ -94,6 +94,33 @@ kbd {
 }
 
 .viewport { position: relative; overflow: hidden; background: #17243a; }
+.spectrometer-hud {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 14px;
+  display: flex;
+  gap: 7px;
+  pointer-events: none;
+}
+.lock-tab {
+  min-width: 133px;
+  display: grid;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid rgba(208,181,125,.55);
+  border-radius: 5px;
+  background: rgba(14,23,34,.88);
+  color: #e7dcc1;
+  cursor: pointer;
+  text-align: left;
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+}
+.lock-tab:hover { border-color: #efcf83; background: rgba(28,38,47,.96); }
+.lock-tab span { font: 8px "DM Mono", Consolas, monospace; letter-spacing: .08em; }
+.lock-tab .lock-live { color: #93a2a9; }
+.lock-tab .lock-live.active { color: #d7edbe; }
 canvas {
   display: block;
   width: 100%;
@@ -151,4 +178,6 @@ canvas {
   .bottom-bar { min-height: 38px; padding: 0 12px; font-size: 8px; letter-spacing: .02em; }
   .key-hint { display: none; }
   .debug-panel { top: 8px; left: 8px; transform: scale(.85); transform-origin: top left; }
+  .spectrometer-hud { top: 8px; right: 8px; gap: 4px; }
+  .lock-tab { min-width: 95px; padding: 6px; }
 }

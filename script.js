@@ -12,6 +12,7 @@
   const debugBeams = document.querySelector("#debug-beams");
   const debugCursor = document.querySelector("#debug-cursor");
   const toast = document.querySelector("#toast");
+  const lockHud = document.querySelector("#spectrometer-hud");
 
   const state = {
     activationCount: 0,
@@ -87,7 +88,8 @@
     radius: 25,
     requiredMask: 0b001000,
     tuning: 0,
-    charge: 0
+    charge: 0,
+    liveMask: 0
   }];
   const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
   const relays = [{ id: "R-01", x: 970, y: 506, radius: 16, tripped: false }];
@@ -393,6 +395,7 @@
   }
 
   function drawOptics() {
+    locks.forEach(lock => { lock.liveMask = 0; });
     const beamStart = { x: emitter.x + 28, y: emitter.y };
     const activeBeams = [];
     const whitePath = traceRay(beamStart, emitter.angle, rayObjects());
@@ -417,6 +420,7 @@
           if (segment.hit.object) tripRelayIfNeeded(segment.hit.object.id);
         }
         if (path.some(segment => segment.hit.object && segment.hit.object.id === locks[0].id)) {
+          locks[0].liveMask |= band.bit;
           if ((locks[0].requiredMask & band.bit) && Math.abs(locks[0].tuning) < .24) {
             locks[0].charge = Math.min(1, locks[0].charge + .0018);
           } else {
@@ -435,6 +439,7 @@
       }
     }
     state.activeBeams = activeBeams;
+    updateLockHud();
     const marker = prismHit;
     if (marker.normal) {
       ctx.save();
@@ -947,6 +952,32 @@
       : "—, —";
   }
 
+  function updateLockHud() {
+    for (const lock of locks) {
+      const tab = lockHud.querySelector(`[data-lock-id="${lock.id}"]`);
+      if (!tab) continue;
+      const incoming = bands.filter(band => lock.liveMask & band.bit).map(band => band.name).join(" ") || "—";
+      const live = tab.querySelector(".lock-live");
+      live.textContent = `IN  ${incoming}`;
+      live.classList.toggle("active", lock.liveMask !== 0);
+      tab.setAttribute("aria-label", `${lock.id}. Required ${bands.filter(band => lock.requiredMask & band.bit).map(band => band.name).join(", ")}. Incoming ${incoming}.`);
+    }
+  }
+
+  locks.forEach(lock => {
+    const tab = document.createElement("button");
+    tab.className = "lock-tab";
+    tab.type = "button";
+    tab.dataset.lockId = lock.id;
+    const title = document.createElement("span");
+    title.textContent = `${lock.id} · TARGET ${bands.filter(band => lock.requiredMask & band.bit).map(band => band.name).join("")}`;
+    const live = document.createElement("span");
+    live.className = "lock-live";
+    live.textContent = "IN  —";
+    tab.append(title, live);
+    lockHud.append(tab);
+  });
+
   function setDebug(enabled) {
     state.debug = enabled;
     debugPanel.hidden = !enabled;
@@ -1226,6 +1257,17 @@
     }
   });
   debugToggle.addEventListener("click", () => setDebug(!state.debug));
+  lockHud.addEventListener("click", event => {
+    const button = event.target.closest("[data-lock-id]");
+    if (!button) return;
+    const lock = locks.find(item => item.id === button.dataset.lockId);
+    if (lock) {
+      state.camera.x = lock.x;
+      state.camera.y = lock.y;
+      state.camera.zoom = 1.65;
+      draw();
+    }
+  });
   window.addEventListener("resize", resize);
 
   resize();
