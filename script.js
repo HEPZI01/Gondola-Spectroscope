@@ -12,6 +12,8 @@
   const debugBeams = document.querySelector("#debug-beams");
   const debugCursor = document.querySelector("#debug-cursor");
   const toast = document.querySelector("#toast");
+  const titleScreen = document.querySelector("#title-screen");
+  const startExpedition = document.querySelector("#start-expedition");
   const lockHud = document.querySelector("#spectrometer-hud");
   const windValue = document.querySelector("#wind-value");
   const windNeedle = document.querySelector("#wind-needle");
@@ -146,6 +148,23 @@
         { x: 1060, y: 580, requiredMask: 32 }
       ],
       mirrors: [{ x: 870, y: 492, angle: -.15, length: 130 }]
+    },
+    {
+      name: "Observatory Summit",
+      windScale: .98,
+      emitterAngle: .26,
+      gondolaProgress: [.48, .7],
+      filterIndex: 3,
+      locks: [
+        { x: 930, y: 456, requiredMask: 1 },
+        { x: 1020, y: 512, requiredMask: 4 },
+        { x: 1060, y: 585, requiredMask: 32 }
+      ],
+      mirrors: [
+        { x: 850, y: 630, angle: .1, length: 130 },
+        { x: 1160, y: 475, angle: -.3, length: 130 }
+      ],
+      relays: [{ x: 970, y: 506 }, { x: 1120, y: 450 }]
     }
   ];
   const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
@@ -1239,6 +1258,13 @@
     lockHud.replaceChildren();
     locks.forEach(addLockHudTab);
     relays.forEach(relay => { relay.tripped = false; });
+    const levelRelays = config.relays || [{ x: 970, y: 506, radius: 16 }];
+    relays.splice(0, relays.length, ...levelRelays.map((relay, relayIndex) => ({
+      id: `R-${String(relayIndex + 1).padStart(2, "0")}`,
+      radius: 16,
+      tripped: false,
+      ...relay
+    })));
     const levelMirrors = config.mirrors || [{ x: 850, y: 474, angle: .18, length: 130 }];
     mirrors.splice(0, mirrors.length, ...levelMirrors.map((mirror, mirrorIndex) => ({
       id: `M-${String(mirrorIndex + 1).padStart(2, "0")}`,
@@ -1614,6 +1640,17 @@
     showToast(state.architectMode ? "ARCHITECT MODE · CHOOSE A PLACEMENT TOOL" : "ARCHITECT MODE CLOSED");
   });
   levelSelect.addEventListener("change", () => loadLevel(Number(levelSelect.value)));
+  titleScreen.addEventListener("click", event => {
+    const button = event.target.closest("[data-level]");
+    if (!button) return;
+    levelSelect.value = button.dataset.level;
+    titleScreen.querySelectorAll("[data-level]").forEach(item => item.classList.toggle("selected", item === button));
+    loadLevel(Number(button.dataset.level));
+  });
+  startExpedition.addEventListener("click", () => {
+    loadLevel(Number(levelSelect.value));
+    titleScreen.hidden = true;
+  });
   draftToggle.addEventListener("click", () => {
     state.drafting = !state.drafting;
     draftToggle.setAttribute("aria-pressed", String(state.drafting));

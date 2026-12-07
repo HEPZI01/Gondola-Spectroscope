@@ -105,6 +105,53 @@ kbd {
 }
 
 .viewport { position: relative; overflow: hidden; background: #17243a; }
+.title-screen {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: linear-gradient(90deg, rgba(7,13,22,.86), rgba(7,13,22,.54) 54%, rgba(7,13,22,.18));
+}
+.title-screen[hidden] { display: none; }
+.title-card { width: min(590px, 100%); margin-right: auto; }
+.title-kicker { color: #d3b878; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .19em; }
+.title-card h1 { margin: 11px 0; color: #f0eadc; font-size: clamp(29px, 4vw, 48px); letter-spacing: -.05em; }
+.title-card h1 span { color: #d5bb7d; }
+.title-card p { max-width: 470px; margin: 0 0 20px; color: #c1cbd0; font-size: 13px; line-height: 1.65; }
+.level-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.level-map button {
+  display: grid;
+  grid-template-columns: 35px 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 48px;
+  padding: 7px 9px;
+  border: 1px solid rgba(215,195,149,.32);
+  border-radius: 5px;
+  background: rgba(15,26,38,.78);
+  color: #e5dfd0;
+  text-align: left;
+  cursor: pointer;
+}
+.level-map button:hover, .level-map button.selected { border-color: #dfc27e; background: rgba(46,54,57,.92); }
+.level-map button b { grid-row: span 2; color: #d7bc7c; font: 14px "DM Mono", Consolas, monospace; }
+.level-map button span { font-size: 10px; font-weight: 700; }
+.level-map button small { color: #8e9ba3; font: 7px "DM Mono", Consolas, monospace; letter-spacing: .07em; }
+.start-button {
+  margin-top: 15px;
+  padding: 11px 15px;
+  border: 1px solid #d5b66e;
+  border-radius: 4px;
+  background: #c4a45f;
+  color: #171d23;
+  font: 700 10px "DM Mono", Consolas, monospace;
+  letter-spacing: .1em;
+  cursor: pointer;
+}
+.start-button span { margin-left: 14px; }
+.start-button:hover { background: #e1c47f; }
 .spectrometer-hud {
   position: absolute;
   z-index: 2;
@@ -259,4 +306,10 @@ canvas {
   .spectrometer-hud { top: 8px; right: 8px; gap: 4px; }
   .lock-tab { min-width: 95px; padding: 6px; }
   .wind-hud { bottom: 8px; left: 8px; transform: scale(.85); transform-origin: bottom left; }
+  .title-screen { padding: 14px; background: rgba(7,13,22,.78); }
+  .title-card { margin: 0; }
+  .title-card p { font-size: 11px; }
+  .level-map button { min-height: 43px; padding: 5px; }
+  .level-map button span { font-size: 8px; }
+  .level-map button small { font-size: 6px; }
 }

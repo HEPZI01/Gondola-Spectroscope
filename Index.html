@@ -39,6 +39,21 @@
     </header>
     <section class="viewport" aria-label="Interactive Gondola Spectroscope game">
       <canvas id="game" width="1280" height="720" aria-label="Interactive alpine cableway game canvas"></canvas>
+      <section id="title-screen" class="title-screen" aria-label="Level select">
+        <div class="title-card">
+          <div class="title-kicker">ALPINE OPTICS EXPEDITION · 5 FIELD STUDIES</div>
+          <h1>Gondola <span>Spectroscope</span></h1>
+          <p>Turn sunlight into a spectrum. Tune the gondolas, catch the wind, and wake the mountain locks.</p>
+          <div class="level-map" aria-label="Choose a field study">
+            <button type="button" class="selected" data-level="0"><b>01</b><span>Lower Terminal</span><small>PRISM BASICS</small></button>
+            <button type="button" data-level="1"><b>02</b><span>Switchback Crossing</span><small>THIRD-STEP REVERSAL</small></button>
+            <button type="button" data-level="2"><b>03</b><span>Ridgeline Gale</span><small>WIND & LOUVERS</small></button>
+            <button type="button" data-level="3"><b>04</b><span>Tri-Prism Relay</span><small>FILTERS & MIRRORS</small></button>
+            <button type="button" data-level="4"><b>05</b><span>Observatory Summit</span><small>THREE LOCKS</small></button>
+          </div>
+          <button id="start-expedition" class="start-button" type="button">BEGIN EXPEDITION <span>→</span></button>
+        </div>
+      </section>
       <nav id="spectrometer-hud" class="spectrometer-hud" aria-label="Lock spectrometer"></nav>
       <aside class="wind-hud" aria-label="Wind gauge and forecast">
         <div class="wind-dial"><span id="wind-needle"></span></div>
