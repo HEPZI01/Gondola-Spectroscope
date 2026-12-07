@@ -30,6 +30,7 @@
     prismDrag: null,
     mirrorDrag: null,
     filterDrag: null,
+    lockDrag: null,
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
@@ -343,6 +344,22 @@
     ctx.font = "8px monospace";
     ctx.textAlign = "center";
     ctx.fillText("ABSORPTION LINES", lock.x, stripY + 19);
+    if (state.cursorOnCanvas && Math.hypot(state.cursor.x - lock.x, state.cursor.y - lock.y) < 82) {
+      ctx.strokeStyle = "rgba(225,198,135,.86)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(lock.x, lock.y, 43, -Math.PI * .83, Math.PI * .83);
+      ctx.stroke();
+      const dialAngle = -Math.PI / 2 + lock.tuning * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(lock.x + Math.cos(dialAngle) * 34, lock.y + Math.sin(dialAngle) * 34);
+      ctx.lineTo(lock.x + Math.cos(dialAngle) * 52, lock.y + Math.sin(dialAngle) * 52);
+      ctx.stroke();
+      ctx.fillStyle = "#f3e5c4";
+      ctx.font = "9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`VERNIER ${Math.round(lock.tuning * 100)}`, lock.x, lock.y - 56);
+    }
   }
 
   function drawOptics() {
@@ -368,8 +385,12 @@
           drawBeam(segment.start, segment.hit, band.color, 9);
           activeBeams.push({ x1: segment.start.x, y1: segment.start.y, x2: segment.hit.x, y2: segment.hit.y, hit: segment.hit.object && segment.hit.object.id, band: band.name });
         }
-        if (path.some(segment => segment.hit.object && segment.hit.object.id === locks[0].id) && (locks[0].requiredMask & band.bit)) {
-          locks[0].charge = Math.min(1, locks[0].charge + .0018);
+        if (path.some(segment => segment.hit.object && segment.hit.object.id === locks[0].id)) {
+          if ((locks[0].requiredMask & band.bit) && Math.abs(locks[0].tuning) < .24) {
+            locks[0].charge = Math.min(1, locks[0].charge + .0018);
+          } else {
+            locks[0].charge = Math.max(0, locks[0].charge - .0003);
+          }
         }
       }
       if (state.cursorOnCanvas && Math.hypot(state.cursor.x - prism.x, state.cursor.y - prism.y) < 70) {
@@ -449,6 +470,11 @@
   }
   if (state.mirrorDrag) {
     state.mirrorDrag.angle = Math.atan2(point.y - state.mirrorDrag.y, point.x - state.mirrorDrag.x);
+  }
+  if (state.lockDrag) {
+    const lock = state.lockDrag;
+    const angle = Math.atan2(point.y - lock.y, point.x - lock.x) + Math.PI / 2;
+    lock.tuning = Math.max(-.5, Math.min(.5, angle / Math.PI));
   }
   if (state.prismDrag) {
     const prism = prismPosition(state.prismDrag.gondola);
@@ -872,6 +898,12 @@
       canvas.style.cursor = "grabbing";
     } else if (event.button === 0) {
       const point = pointerPosition(event);
+      const dialLock = locks.find(lock => Math.hypot(point.x - lock.x, point.y - lock.y) < 72);
+      if (dialLock && Math.hypot(point.x - dialLock.x, point.y - dialLock.y) > 31) {
+        state.lockDrag = dialLock;
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       const trayX = 354;
       const trayY = 654;
       const filterIndex = filters.findIndex((filter, index) => {
@@ -972,6 +1004,7 @@
     state.emitterDrag = false;
     state.prismDrag = null;
     state.mirrorDrag = null;
+    state.lockDrag = null;
     if (state.gondolaDrag) {
       state.gondolaDrag = null;
       canvas.style.cursor = "crosshair";
@@ -993,6 +1026,12 @@
   canvas.addEventListener("wheel", event => {
     event.preventDefault();
     const pointer = pointerPosition(event);
+    const dialLock = locks.find(lock => Math.hypot(pointer.x - lock.x, pointer.y - lock.y) < 72);
+    if (dialLock) {
+      dialLock.tuning = Math.max(-.5, Math.min(.5, dialLock.tuning - Math.sign(event.deltaY) * .06));
+      draw();
+      return;
+    }
     const gondola = gondolas.find(item => {
       const position = gondolaPosition(item);
       return Math.hypot(pointer.x - position.x, pointer.y - position.y) < 60;
