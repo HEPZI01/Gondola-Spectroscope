@@ -27,6 +27,7 @@
     cableDrag: null,
     gondolaDrag: null,
     waves: [],
+    snow: [],
     ignoreCableClickUntil: 0,
     clock: 0
   };
@@ -52,6 +53,7 @@
     angle: .11,
     angularVelocity: 0,
     damping: .986,
+    louverAngle: .18,
     length: 92,
     width: 76,
     height: 58
@@ -79,6 +81,20 @@
     for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSnow() {
+    ctx.save();
+    ctx.strokeStyle = "rgba(228,238,240,.55)";
+    ctx.lineWidth = 1;
+    for (const flake of state.snow) {
+      ctx.globalAlpha = flake.alpha;
+      ctx.beginPath();
+      ctx.moveTo(flake.x, flake.y);
+      ctx.lineTo(flake.x + state.windForce * 8, flake.y + flake.length);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -277,6 +293,7 @@
       state.dpr * (WIDTH / 2 - camera.x * camera.zoom),
       state.dpr * (HEIGHT / 2 - camera.y * camera.zoom));
     drawBackground();
+    drawSnow();
     drawCable();
     for (const gondola of gondolas) drawGondola(gondola);
     updateInspector();
@@ -322,6 +339,20 @@
     ctx.fill();
     ctx.fillStyle = "rgba(25,42,57,.56)";
     ctx.fillRect(-gondola.width / 2 + 6, 1, gondola.width - 12, 4);
+    ctx.save();
+    ctx.translate(-20, -gondola.height / 2 - 3);
+    ctx.rotate(gondola.louverAngle);
+    ctx.strokeStyle = "#e4d7b5";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(14, 0);
+    ctx.stroke();
+    ctx.fillStyle = "#d8bc7c";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     ctx.fillStyle = "#f3e7c7";
     ctx.font = "9px monospace";
     ctx.textAlign = "center";
@@ -331,9 +362,28 @@
 
   function updateGondolas(deltaSeconds) {
     const dt = Math.min(deltaSeconds, .04);
+    state.windForce = .26 + .43 * (Math.sin(state.clock * .00029) + 1) / 2
+      + .16 * Math.max(0, Math.sin(state.clock * .00009 - 1.2));
+    while (state.snow.length < 72) {
+      state.snow.push({
+        x: Math.random() * 2600 - 700,
+        y: Math.random() * 1000 - 100,
+        length: 5 + Math.random() * 10,
+        alpha: .2 + Math.random() * .45
+      });
+    }
+    for (const flake of state.snow) {
+      flake.x += (state.windForce * 70 + 12) * dt;
+      flake.y += (24 + state.windForce * 17) * dt;
+      if (flake.y > 820 || flake.x > 2200) {
+        flake.x = -600 - Math.random() * 400;
+        flake.y = -60 - Math.random() * 160;
+      }
+    }
     for (const gondola of gondolas) {
       if (state.gondolaDrag && state.gondolaDrag.gondola === gondola) continue;
-      gondola.angularVelocity += -Math.sin(gondola.angle) * 2.15 * dt;
+      const windTorque = state.windForce * Math.sin(gondola.louverAngle + .25) * 1.8;
+      gondola.angularVelocity += (-Math.sin(gondola.angle) * 2.15 + windTorque) * dt;
       gondola.angularVelocity *= Math.pow(gondola.damping, dt * 60);
       gondola.angle += gondola.angularVelocity * dt;
     }
@@ -421,6 +471,16 @@
       canvas.style.cursor = "grabbing";
     } else if (event.button === 0) {
       const point = pointerPosition(event);
+      const louver = gondolas.find(gondola => {
+        const position = gondolaPosition(gondola);
+        return Math.hypot(point.x - (position.x - 20), point.y - (position.y - 39)) < 18;
+      });
+      if (louver) {
+        louver.louverAngle = louver.louverAngle >= .6 ? -.6 : louver.louverAngle + .24;
+        showToast(`ROOF LOUVER · ${Math.round(louver.louverAngle * 57.3)}°`);
+        draw();
+        return;
+      }
       const grabbedGondola = gondolas.find(gondola => {
         const position = gondolaPosition(gondola);
         return Math.hypot(point.x - position.x, point.y - position.y) < 48;
@@ -460,6 +520,16 @@
   });
   canvas.addEventListener("wheel", event => {
     event.preventDefault();
+    const pointer = pointerPosition(event);
+    const gondola = gondolas.find(item => {
+      const position = gondolaPosition(item);
+      return Math.hypot(pointer.x - position.x, pointer.y - position.y) < 60;
+    });
+    if (gondola) {
+      gondola.louverAngle = Math.max(-.7, Math.min(.7, gondola.louverAngle - event.deltaY * .001));
+      draw();
+      return;
+    }
     const before = pointerPosition(event);
     const zoomFactor = Math.exp(-event.deltaY * .001);
     state.camera.zoom = Math.max(.55, Math.min(2.4, state.camera.zoom * zoomFactor));
