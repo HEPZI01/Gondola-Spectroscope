@@ -27,6 +27,7 @@
     cableDrag: null,
     gondolaDrag: null,
     emitterDrag: false,
+    prismDrag: null,
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
@@ -55,6 +56,7 @@
     angularVelocity: 0,
     damping: .986,
     louverAngle: .18,
+    prismAngle: .18,
     length: 92,
     width: 76,
     height: 58
@@ -263,6 +265,10 @@
   if (state.emitterDrag) {
     emitter.angle = Math.max(emitter.minAngle, Math.min(emitter.maxAngle, Math.atan2(point.y - emitter.y, point.x - emitter.x)));
     draw();
+  }
+  if (state.prismDrag) {
+    const prism = prismPosition(state.prismDrag.gondola);
+    state.prismDrag.gondola.prismAngle = Math.atan2(point.y - prism.y, point.x - prism.x);
   }
 
   function drawSnow() {
@@ -539,6 +545,20 @@
     ctx.font = "9px monospace";
     ctx.textAlign = "center";
     ctx.fillText(gondola.id, 0, 31);
+    ctx.save();
+    ctx.translate(0, -20);
+    ctx.rotate(gondola.prismAngle);
+    ctx.fillStyle = "rgba(133,222,230,.65)";
+    ctx.strokeStyle = "#d4f4ed";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-11, 9);
+    ctx.lineTo(0, -11);
+    ctx.lineTo(11, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
     ctx.restore();
   }
 
@@ -663,6 +683,16 @@
         canvas.style.cursor = "crosshair";
         return;
       }
+      const grabbedPrism = gondolas.find(gondola => {
+        const prism = prismPosition(gondola);
+        return Math.hypot(point.x - prism.x, point.y - prism.y) < 20;
+      });
+      if (grabbedPrism) {
+        state.prismDrag = { gondola: grabbedPrism };
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = "grabbing";
+        return;
+      }
       const louver = gondolas.find(gondola => {
         const position = gondolaPosition(gondola);
         return Math.hypot(point.x - (position.x - 20), point.y - (position.y - 39)) < 18;
@@ -693,6 +723,7 @@
   });
   canvas.addEventListener("pointerup", event => {
     state.emitterDrag = false;
+    state.prismDrag = null;
     if (state.gondolaDrag) {
       state.gondolaDrag = null;
       canvas.style.cursor = "crosshair";
@@ -719,6 +750,14 @@
       return Math.hypot(pointer.x - position.x, pointer.y - position.y) < 60;
     });
     if (gondola) {
+      const prism = prismPosition(gondola);
+      if (Math.hypot(pointer.x - prism.x, pointer.y - prism.y) < 30) {
+        const detent = Math.PI / 12;
+        gondola.prismAngle = Math.round((gondola.prismAngle - event.deltaY * .006) / detent) * detent;
+        showToast(`PRISM · ${Math.round(gondola.prismAngle * 180 / Math.PI)}°`);
+        draw();
+        return;
+      }
       gondola.louverAngle = Math.max(-.7, Math.min(.7, gondola.louverAngle - event.deltaY * .001));
       draw();
       return;
