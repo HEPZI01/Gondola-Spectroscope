@@ -17,6 +17,7 @@
   const windNeedle = document.querySelector("#wind-needle");
   const windForecast = document.querySelector("#wind-forecast");
   const audioToggle = document.querySelector("#audio-toggle");
+  const draftToggle = document.querySelector("#draft-toggle");
 
   const state = {
     activationCount: 0,
@@ -42,6 +43,7 @@
     ignoreCableClickUntil: 0,
     clock: 0,
     shakeUntil: 0,
+    drafting: false,
     audioEnabled: false,
     audioContext: null,
     masterGain: null
@@ -114,6 +116,30 @@
     draw();
   }
 
+  function drawDraftPreview() {
+    if (!state.drafting) return;
+    const start = { x: emitter.x + 28, y: emitter.y };
+    const ghostPath = traceRay(start, emitter.angle + .045, rayObjects());
+    ctx.save();
+    ctx.strokeStyle = "rgba(142,226,223,.68)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 7]);
+    for (const segment of ghostPath) {
+      ctx.beginPath();
+      ctx.moveTo(segment.start.x, segment.start.y);
+      ctx.lineTo(segment.hit.x, segment.hit.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    const remaining = 3 - state.activationCount % 3;
+    ctx.fillStyle = "rgba(11,19,29,.84)";
+    ctx.fillRect(472, 92, 345, 30);
+    ctx.fillStyle = "#b8e3d9";
+    ctx.font = "11px monospace";
+    ctx.fillText(`DRAFT · ${remaining} ACTIVATION${remaining === 1 ? "" : "S"} TO REVERSAL · ${cable.id} ⇄`, 484, 111);
+    ctx.restore();
+  }
+
   function drawFilterTray() {
     const x = 354;
     const y = 654;
@@ -140,6 +166,13 @@
       ctx.fillStyle = filter.tint;
       ctx.font = "9px monospace";
       ctx.fillText(filter.name, cardX + 8, y + 9);
+    });
+    window.addEventListener("keyup", event => {
+      if (event.key === "Shift") {
+        state.drafting = false;
+        draftToggle.setAttribute("aria-pressed", "false");
+        draw();
+      }
     });
     if (state.filterDrag) {
       ctx.globalAlpha = .78;
@@ -823,6 +856,7 @@
     for (const lock of locks) drawLock(lock);
     for (const gondola of gondolas) drawGondola(gondola);
     drawFilterTray();
+    drawDraftPreview();
     updateInspector();
   }
 
@@ -1341,6 +1375,11 @@
   });
   window.addEventListener("keydown", event => {
     if (event.key === "`" || event.key === "~") setDebug(!state.debug);
+    if (event.key === "Shift") {
+      state.drafting = true;
+      draftToggle.setAttribute("aria-pressed", "true");
+      draw();
+    }
     if (event.code === "Space") {
       event.preventDefault();
       gondolas[0].shutterOpen = !gondolas[0].shutterOpen;
@@ -1349,6 +1388,11 @@
     }
   });
   debugToggle.addEventListener("click", () => setDebug(!state.debug));
+  draftToggle.addEventListener("click", () => {
+    state.drafting = !state.drafting;
+    draftToggle.setAttribute("aria-pressed", String(state.drafting));
+    draw();
+  });
   audioToggle.addEventListener("click", async () => {
     if (!initializeAudio()) return;
     state.audioEnabled = !state.audioEnabled;
