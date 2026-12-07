@@ -81,6 +81,16 @@ button { font: inherit; }
   letter-spacing: .08em;
 }
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
+.architect-tool {
+  max-width: 128px;
+  padding: 6px;
+  border: 1px solid rgba(198,169,111,.5);
+  border-radius: 4px;
+  color: #dfd4b8;
+  background: #182332;
+  font: 9px "DM Mono", Consolas, monospace;
+}
+.architect-tool[hidden] { display: none; }
 .quiet-button:hover, .quiet-button[aria-pressed="true"] {
   border-color: #c6a96f;
   color: #ead9ae;

@@ -18,6 +18,8 @@
   const windForecast = document.querySelector("#wind-forecast");
   const audioToggle = document.querySelector("#audio-toggle");
   const draftToggle = document.querySelector("#draft-toggle");
+  const architectToggle = document.querySelector("#architect-toggle");
+  const architectTool = document.querySelector("#architect-tool");
   const rewindButton = document.querySelector("#rewind-button");
   const rewindSlider = document.querySelector("#rewind-slider");
   const rewindLabel = document.querySelector("#rewind-label");
@@ -47,6 +49,8 @@
     clock: 0,
     shakeUntil: 0,
     drafting: false,
+    architectMode: false,
+    architectCableStart: null,
     snapshots: [],
     rewindSteps: 0,
     rewindOrigin: null,
@@ -1107,7 +1111,7 @@
     }
   }
 
-  locks.forEach(lock => {
+  function addLockHudTab(lock) {
     const tab = document.createElement("button");
     tab.className = "lock-tab";
     tab.type = "button";
@@ -1119,7 +1123,55 @@
     live.textContent = "IN  —";
     tab.append(title, live);
     lockHud.append(tab);
-  });
+  }
+  locks.forEach(addLockHudTab);
+
+  function placeArchitectItem(point) {
+    const tool = architectTool.value;
+    if (tool === "tower") {
+      const tower = { id: `T-${String(towers.length + 1).padStart(2, "0")}`, x: point.x, y: point.y, height: 170, brake: { tension: 0 } };
+      towers.push(tower);
+      wheels.push({ id: `SW-${String(wheels.length + 1).padStart(2, "0")}`, towerId: tower.id, cableId: cable.id, x: point.x, y: point.y, radius: 15, rotation: 0 });
+    } else if (tool === "cable") {
+      if (!state.architectCableStart) {
+        state.architectCableStart = { x: point.x, y: point.y };
+        showToast("CABLE START SET · CLICK AN ENDPOINT");
+        return;
+      }
+      cable.x1 = state.architectCableStart.x;
+      cable.y1 = state.architectCableStart.y;
+      cable.x2 = point.x;
+      cable.y2 = point.y;
+      towers[0].x = cable.x1;
+      towers[0].y = cable.y1;
+      towers[1].x = cable.x2;
+      towers[1].y = cable.y2;
+      wheels[0].x = cable.x1;
+      wheels[0].y = cable.y1;
+      wheels[1].x = cable.x2;
+      wheels[1].y = cable.y2;
+      state.architectCableStart = null;
+    } else if (tool === "emitter") {
+      emitter.x = point.x;
+      emitter.y = point.y;
+    } else if (tool === "lock") {
+      const lock = { id: `L-${String(locks.length + 1).padStart(2, "0")}`, x: point.x, y: point.y, radius: 25, requiredMask: 8, tuning: 0, charge: 0, liveMask: 0 };
+      locks.push(lock);
+      addLockHudTab(lock);
+    } else if (tool === "mirror") {
+      mirrors.push({ id: `M-${String(mirrors.length + 1).padStart(2, "0")}`, x: point.x, y: point.y, angle: 0, length: 130 });
+    } else if (tool === "absorption") {
+      const lock = locks.find(item => Math.hypot(point.x - item.x, point.y - item.y) < 110);
+      if (lock) {
+        const masks = [1, 2, 4, 8, 16, 32, 63];
+        const index = masks.indexOf(lock.requiredMask);
+        lock.requiredMask = masks[(index + 1 + masks.length) % masks.length];
+        updateLockHud();
+      }
+    }
+    showToast(`ARCHITECT · ${tool.toUpperCase()} UPDATED`);
+    draw();
+  }
 
   function setDebug(enabled) {
     state.debug = enabled;
@@ -1205,6 +1257,11 @@
       draw();
     }
     const point = pointerPosition(event);
+    if (state.architectMode) {
+      state.ignoreCableClickUntil = Date.now() + 400;
+      placeArchitectItem(point);
+      return;
+    }
     const brake = towers.find(tower => {
       const handleX = tower.x + 37 + 16 * tower.brake.tension;
       const handleY = tower.y + 105 + 27 + 23 * tower.brake.tension;
@@ -1440,6 +1497,10 @@
     if (cableDistance(point) < 18) activateCable(10);
   });
   window.addEventListener("keydown", event => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      architectToggle.click();
+    }
     if (event.key === "`" || event.key === "~") setDebug(!state.debug);
     if (event.key === "Shift") {
       state.drafting = true;
@@ -1454,6 +1515,13 @@
     }
   });
   debugToggle.addEventListener("click", () => setDebug(!state.debug));
+  architectToggle.addEventListener("click", () => {
+    state.architectMode = !state.architectMode;
+    architectToggle.setAttribute("aria-pressed", String(state.architectMode));
+    architectTool.hidden = !state.architectMode;
+    state.architectCableStart = null;
+    showToast(state.architectMode ? "ARCHITECT MODE · CHOOSE A PLACEMENT TOOL" : "ARCHITECT MODE CLOSED");
+  });
   draftToggle.addEventListener("click", () => {
     state.drafting = !state.drafting;
     draftToggle.setAttribute("aria-pressed", String(state.drafting));
