@@ -59,7 +59,7 @@
     width: 76,
     height: 58
   }];
-  const emitter = { x: 42, y: 272, angle: .34, minAngle: -.2, maxAngle: .82 };
+  const emitter = { x: 42, y: 272, angle: .3, minAngle: -.2, maxAngle: .82 };
   let hoveredWheel = null;
   let lastFrame = 0;
 
@@ -74,9 +74,117 @@
     draw();
   }
 
+  function prismPosition(gondola) {
+    const position = gondolaPosition(gondola);
+    return { x: position.x, y: position.y - 20 };
+  }
+
+  function cross(ax, ay, bx, by) {
+    return ax * by - ay * bx;
+  }
+
+  function castRay(origin, angle, maxDistance, objects) {
+    const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+    let nearest = null;
+    for (const object of objects) {
+      let distance = Infinity;
+      let normal = null;
+      if (object.type === "circle") {
+        const ox = object.x - origin.x;
+        const oy = object.y - origin.y;
+        const projection = ox * direction.x + oy * direction.y;
+        const perpendicularSq = ox * ox + oy * oy - projection * projection;
+        const radiusSq = object.radius * object.radius;
+        if (projection >= 0 && perpendicularSq <= radiusSq) {
+          distance = projection - Math.sqrt(radiusSq - perpendicularSq);
+          const hitX = origin.x + direction.x * distance;
+          const hitY = origin.y + direction.y * distance;
+          const length = Math.hypot(hitX - object.x, hitY - object.y) || 1;
+          normal = { x: (hitX - object.x) / length, y: (hitY - object.y) / length };
+        }
+      } else if (object.type === "segment") {
+        const sx = object.x2 - object.x1;
+        const sy = object.y2 - object.y1;
+        const denominator = cross(direction.x, direction.y, sx, sy);
+        if (Math.abs(denominator) > 1e-8) {
+          const ox = object.x1 - origin.x;
+          const oy = object.y1 - origin.y;
+          const rayT = cross(ox, oy, sx, sy) / denominator;
+          const segmentT = cross(ox, oy, direction.x, direction.y) / denominator;
+          if (rayT >= 0 && segmentT >= 0 && segmentT <= 1) {
+            distance = rayT;
+            const length = Math.hypot(sx, sy) || 1;
+            normal = { x: sy / length, y: -sx / length };
+            if (normal.x * direction.x + normal.y * direction.y > 0) {
+              normal.x *= -1;
+              normal.y *= -1;
+            }
+          }
+        }
+      } else if (object.type === "obb") {
+        const c = Math.cos(object.rotation);
+        const s = Math.sin(object.rotation);
+        const relativeX = origin.x - object.x;
+        const relativeY = origin.y - object.y;
+        const localOrigin = { x: relativeX * c + relativeY * s, y: -relativeX * s + relativeY * c };
+        const localDirection = { x: direction.x * c + direction.y * s, y: -direction.x * s + direction.y * c };
+        let near = -Infinity;
+        let far = Infinity;
+        let face = null;
+        for (const axis of ["x", "y"]) {
+          const half = object[axis === "x" ? "width" : "height"] / 2;
+          const o = localOrigin[axis];
+          const d = localDirection[axis];
+          if (Math.abs(d) < 1e-9) {
+            if (o < -half || o > half) { near = Infinity; break; }
+          } else {
+            let a = (-half - o) / d;
+            let b = (half - o) / d;
+            let side = d > 0 ? -1 : 1;
+            if (a > b) { const swap = a; a = b; b = swap; side *= -1; }
+            if (a > near) {
+              near = a;
+              face = axis === "x" ? { x: side, y: 0 } : { x: 0, y: side };
+            }
+            far = Math.min(far, b);
+          }
+        }
+        if (near >= 0 && near <= far) {
+          distance = near;
+          normal = { x: face.x * c - face.y * s, y: face.x * s + face.y * c };
+        }
+      }
+      if (distance >= 0 && distance < maxDistance && (!nearest || distance < nearest.distance)) {
+        nearest = {
+          x: origin.x + direction.x * distance,
+          y: origin.y + direction.y * distance,
+          distance,
+          normal,
+          object
+        };
+      }
+    }
+    return nearest || {
+      x: origin.x + direction.x * maxDistance,
+      y: origin.y + direction.y * maxDistance,
+      distance: maxDistance,
+      normal: null,
+      object: null
+    };
+  }
+
+  function rayObjects() {
+    const prism = prismPosition(gondolas[0]);
+    return [
+      { type: "circle", id: "prism", x: prism.x, y: prism.y, radius: 15 },
+      { type: "obb", id: "cliff", x: 1285, y: 660, width: 240, height: 440, rotation: -.08 }
+    ];
+  }
+
   function drawOptics() {
     const beamStart = { x: emitter.x + 28, y: emitter.y };
-    const beamEnd = { x: 1280, y: emitter.y + Math.tan(emitter.angle) * (1280 - beamStart.x) };
+    const hit = castRay(beamStart, emitter.angle, 1800, rayObjects());
+    const beamEnd = { x: hit.x, y: hit.y };
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.strokeStyle = "rgba(255,249,220,.15)";
@@ -92,7 +200,27 @@
     ctx.lineTo(beamEnd.x, beamEnd.y);
     ctx.stroke();
     ctx.restore();
-    state.activeBeams = [{ x1: beamStart.x, y1: beamStart.y, x2: beamEnd.x, y2: beamEnd.y }];
+    state.activeBeams = [{ x1: beamStart.x, y1: beamStart.y, x2: beamEnd.x, y2: beamEnd.y, hit: hit.object && hit.object.id }];
+    if (hit.normal) {
+      ctx.save();
+      ctx.translate(hit.x, hit.y);
+      ctx.strokeStyle = hit.object.id === "prism" ? "#bde8ed" : "#efd18b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-5, 0);
+      ctx.moveTo(5, 0);
+      ctx.lineTo(12, 0);
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, -5);
+      ctx.moveTo(0, 5);
+      ctx.lineTo(0, 12);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(hit.normal.x * 17, hit.normal.y * 17);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(emitter.x, emitter.y);
