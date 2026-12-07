@@ -27,7 +27,21 @@
     clock: 0
   };
 
-  const cable = { x1: 122, y1: 380, x2: 1158, y2: 310 };
+  const cable = { id: "C-01", x1: 122, y1: 380, x2: 1158, y2: 310, direction: 1 };
+  const towers = [
+    { id: "T-01", x: cable.x1, y: cable.y1, height: 245 },
+    { id: "T-02", x: cable.x2, y: cable.y2, height: 205 }
+  ];
+  const wheels = towers.map((tower, index) => ({
+    id: `SW-${String(index + 1).padStart(2, "0")}`,
+    towerId: tower.id,
+    cableId: cable.id,
+    x: tower.x,
+    y: tower.y,
+    radius: 15,
+    rotation: 0
+  }));
+  let hoveredWheel = null;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -120,19 +134,80 @@
     ctx.stroke();
     ctx.restore();
 
-    for (const x of [cable.x1, cable.x2]) {
-      ctx.fillStyle = "#263442";
-      ctx.fillRect(x - 9, 0, 18, HEIGHT);
-      ctx.fillStyle = "#b99554";
-      ctx.fillRect(x - 1, 0, 2, HEIGHT);
-      ctx.fillStyle = "#d1b875";
+    for (const tower of towers) drawTower(tower);
+  }
+
+  function drawTower(tower) {
+    ctx.save();
+    ctx.translate(tower.x, tower.y + 10);
+    ctx.fillStyle = "rgba(10,18,27,.56)";
+    ctx.beginPath();
+    ctx.ellipse(0, tower.height, 74, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3b4850";
+    ctx.beginPath();
+    ctx.moveTo(-26, tower.height);
+    ctx.lineTo(-14, 0);
+    ctx.lineTo(14, 0);
+    ctx.lineTo(28, tower.height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#c5a666";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-21, tower.height * .68);
+    ctx.lineTo(22, tower.height * .68);
+    ctx.moveTo(-17, tower.height * .36);
+    ctx.lineTo(18, tower.height * .36);
+    ctx.moveTo(-13, 0);
+    ctx.lineTo(24, tower.height);
+    ctx.moveTo(13, 0);
+    ctx.lineTo(-24, tower.height);
+    ctx.stroke();
+    ctx.fillStyle = "#a9abb0";
+    ctx.font = "10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(tower.id, 0, tower.height + 24);
+    ctx.restore();
+
+    const wheel = wheels.find(item => item.towerId === tower.id);
+    if (!wheel) return;
+    wheel.rotation += .012 * cable.direction;
+    const highlighted = hoveredWheel === wheel;
+    ctx.save();
+    ctx.translate(wheel.x, wheel.y);
+    ctx.rotate(wheel.rotation);
+    ctx.strokeStyle = highlighted ? "#f1d38b" : "#c7a86c";
+    ctx.lineWidth = highlighted ? 3 : 2;
+    ctx.fillStyle = "#343a3b";
+    ctx.beginPath();
+    ctx.arc(0, 0, wheel.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    for (let spoke = 0; spoke < 8; spoke += 1) {
+      ctx.rotate(Math.PI / 4);
       ctx.beginPath();
-      ctx.arc(x, x === cable.x1 ? cable.y1 : cable.y2, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#4a4b43";
+      ctx.moveTo(0, 2);
+      ctx.lineTo(0, wheel.radius - 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#e0c47e";
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (highlighted) {
+      ctx.save();
+      ctx.strokeStyle = "#e9c779";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(x, x === cable.x1 ? cable.y1 : cable.y2, 5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(wheel.x, wheel.y, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#f4e3ba";
+      ctx.font = "11px monospace";
+      ctx.fillText(`↻ ${cable.direction > 0 ? "EAST" : "WEST"} · ${wheel.cableId}`, wheel.x + 30, wheel.y - 22);
+      ctx.restore();
     }
   }
 
@@ -196,7 +271,9 @@
     state.cursor.x = point.x;
     state.cursor.y = point.y;
     state.cursorOnCanvas = true;
+    hoveredWheel = wheels.find(wheel => Math.hypot(wheel.x - point.x, wheel.y - point.y) < wheel.radius + 10) || null;
     updateInspector();
+    draw();
   });
   canvas.addEventListener("pointerleave", () => {
     state.cursorOnCanvas = false;
