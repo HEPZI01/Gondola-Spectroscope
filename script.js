@@ -21,7 +21,10 @@
     cursorOnCanvas: false,
     debug: false,
     dpr: 1,
-    displayScale: 1
+    displayScale: 1,
+    camera: { x: WIDTH / 2, y: HEIGHT / 2, zoom: 1 },
+    panPointer: null,
+    clock: 0
   };
 
   const cable = { x1: 122, y1: 380, x2: 1158, y2: 310 };
@@ -50,12 +53,19 @@
   }
 
   function drawBackground() {
-    const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+    const sky = ctx.createLinearGradient(0, -900, 0, 950);
     sky.addColorStop(0, "#111b31");
     sky.addColorStop(.52, "#293e59");
     sky.addColorStop(1, "#718397");
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.fillRect(-2400, -900, 6000, 2000);
+    for (let i = 0; i < 145; i += 1) {
+      const x = ((i * 197 + 41) % 3100) - 900;
+      const y = (i * 83 + 17) % 315;
+      const twinkle = .35 + .35 * Math.sin(state.clock * .001 + i * 4);
+      ctx.fillStyle = `rgba(241, 238, 224, ${twinkle})`;
+      ctx.fillRect(x, y, i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
+    }
 
     ctx.fillStyle = "rgba(228, 219, 194, .8)";
     ctx.beginPath();
@@ -66,16 +76,34 @@
     ctx.arc(1040, 112, 57, 0, Math.PI * 2);
     ctx.fill();
 
-    polygon([[0,325],[142,166],[223,244],[348,105],[482,272],[612,146],[760,308],[901,143],[1041,269],[1165,123],[1280,260],[1280,520],[0,520]], "#64758b");
-    polygon([[48,350],[220,195],[327,286],[477,140],[586,294],[745,169],[884,322],[1050,157],[1190,299],[1280,227],[1280,545],[0,545]], "#485d76");
-    polygon([[105,209],[142,166],[181,205],[160,197],[145,204],[129,192]], "#d5d9d4");
-    polygon([[308,153],[348,105],[391,158],[370,149],[348,161],[332,148]], "#e1e2db");
-    polygon([[576,185],[612,146],[653,190],[635,182],[615,193],[601,181]], "#e0e1dc");
-    polygon([[865,181],[901,143],[941,187],[924,179],[905,192],[889,178]], "#e5e3db");
-    polygon([[1127,168],[1165,123],[1207,172],[1187,163],[1168,176],[1150,163]], "#e7e5df");
-    polygon([[0,442],[160,313],[290,420],[430,295],[585,440],[750,319],[930,432],[1084,299],[1280,422],[1280,720],[0,720]], "#2c4055");
-    polygon([[0,530],[168,390],[310,505],[486,362],[644,515],[829,387],[1001,516],[1167,365],[1280,458],[1280,720],[0,720]], "#20344a");
-    polygon([[0,617],[180,484],[340,611],[506,465],[670,617],[855,467],[1030,608],[1191,451],[1280,525],[1280,720],[0,720]], "#172a40");
+    for (let repeat = -2; repeat <= 3; repeat += 1) {
+      ctx.save();
+      ctx.translate(repeat * 1280, 0);
+      polygon([[0,325],[142,166],[223,244],[348,105],[482,272],[612,146],[760,308],[901,143],[1041,269],[1165,123],[1280,260],[1280,520],[0,520]], "#64758b", .58);
+      polygon([[48,350],[220,195],[327,286],[477,140],[586,294],[745,169],[884,322],[1050,157],[1190,299],[1280,227],[1280,545],[0,545]], "#485d76", .7);
+      polygon([[105,209],[142,166],[181,205],[160,197],[145,204],[129,192]], "#d5d9d4");
+      polygon([[308,153],[348,105],[391,158],[370,149],[348,161],[332,148]], "#e1e2db");
+      polygon([[576,185],[612,146],[653,190],[635,182],[615,193],[601,181]], "#e0e1dc");
+      polygon([[865,181],[901,143],[941,187],[924,179],[905,192],[889,178]], "#e5e3db");
+      polygon([[1127,168],[1165,123],[1207,172],[1187,163],[1168,176],[1150,163]], "#e7e5df");
+      polygon([[0,442],[160,313],[290,420],[430,295],[585,440],[750,319],[930,432],[1084,299],[1280,422],[1280,720],[0,720]], "#2c4055");
+      polygon([[0,530],[168,390],[310,505],[486,362],[644,515],[829,387],[1001,516],[1167,365],[1280,458],[1280,720],[0,720]], "#20344a");
+      polygon([[0,617],[180,484],[340,611],[506,465],[670,617],[855,467],[1030,608],[1191,451],[1280,525],[1280,720],[0,720]], "#172a40");
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.globalAlpha = .12;
+    for (let i = 0; i < 5; i += 1) {
+      const x = ((state.clock * (.012 + i * .002) + i * 370) % 3000) - 800;
+      const y = 410 + i * 34;
+      const mist = ctx.createRadialGradient(x, y, 10, x, y, 230);
+      mist.addColorStop(0, "#dce5e8");
+      mist.addColorStop(1, "rgba(220,229,232,0)");
+      ctx.fillStyle = mist;
+      ctx.fillRect(x - 230, y - 70, 460, 140);
+    }
+    ctx.restore();
   }
 
   function drawCable() {
@@ -110,6 +138,12 @@
 
   function draw() {
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.fillStyle = "#111b31";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    const camera = state.camera;
+    ctx.setTransform(state.dpr * camera.zoom, 0, 0, state.dpr * camera.zoom,
+      state.dpr * (WIDTH / 2 - camera.x * camera.zoom),
+      state.dpr * (HEIGHT / 2 - camera.y * camera.zoom));
     drawBackground();
     drawCable();
     updateInspector();
@@ -133,9 +167,11 @@
 
   function pointerPosition(event) {
     const rect = canvas.getBoundingClientRect();
+    const screenX = (event.clientX - rect.left) * WIDTH / rect.width;
+    const screenY = (event.clientY - rect.top) * HEIGHT / rect.height;
     return {
-      x: (event.clientX - rect.left) * WIDTH / rect.width,
-      y: (event.clientY - rect.top) * HEIGHT / rect.height
+      x: (screenX - WIDTH / 2) / state.camera.zoom + state.camera.x,
+      y: (screenY - HEIGHT / 2) / state.camera.zoom + state.camera.y
     };
   }
 
@@ -147,6 +183,15 @@
   }
 
   canvas.addEventListener("pointermove", event => {
+    if (state.panPointer) {
+      const rect = canvas.getBoundingClientRect();
+      const factor = WIDTH / rect.width / state.camera.zoom;
+      state.camera.x -= (event.clientX - state.panPointer.x) * factor;
+      state.camera.y -= (event.clientY - state.panPointer.y) * factor;
+      state.panPointer.x = event.clientX;
+      state.panPointer.y = event.clientY;
+      draw();
+    }
     const point = pointerPosition(event);
     state.cursor.x = point.x;
     state.cursor.y = point.y;
@@ -155,8 +200,34 @@
   });
   canvas.addEventListener("pointerleave", () => {
     state.cursorOnCanvas = false;
+    state.panPointer = null;
     updateInspector();
   });
+  canvas.addEventListener("pointerdown", event => {
+    if (event.button === 1) {
+      event.preventDefault();
+      state.panPointer = { x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = "grabbing";
+    }
+  });
+  canvas.addEventListener("pointerup", event => {
+    if (state.panPointer) {
+      state.panPointer = null;
+      canvas.style.cursor = "crosshair";
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    }
+  });
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    const before = pointerPosition(event);
+    const zoomFactor = Math.exp(-event.deltaY * .001);
+    state.camera.zoom = Math.max(.55, Math.min(2.4, state.camera.zoom * zoomFactor));
+    const after = pointerPosition(event);
+    state.camera.x += before.x - after.x;
+    state.camera.y += before.y - after.y;
+    draw();
+  }, { passive: false });
   canvas.addEventListener("click", event => {
     const point = pointerPosition(event);
     const distance = Math.abs((cable.y2 - cable.y1) * point.x - (cable.x2 - cable.x1) * point.y + cable.x2 * cable.y1 - cable.y2 * cable.x1)
@@ -174,8 +245,9 @@
   window.addEventListener("resize", resize);
 
   resize();
-  window.requestAnimationFrame(function frame() {
-    if (state.debug) updateInspector();
+  window.requestAnimationFrame(function frame(time) {
+    state.clock = time;
+    draw();
     window.requestAnimationFrame(frame);
   });
 })();
