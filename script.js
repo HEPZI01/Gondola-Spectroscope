@@ -31,6 +31,7 @@
     mirrorDrag: null,
     filterDrag: null,
     lockDrag: null,
+    brakeDrag: null,
     waves: [],
     snow: [],
     ignoreCableClickUntil: 0,
@@ -40,8 +41,8 @@
 
   const cable = { id: "C-01", x1: 122, y1: 380, x2: 1158, y2: 310, direction: 1 };
   const towers = [
-    { id: "T-01", x: cable.x1, y: cable.y1, height: 245 },
-    { id: "T-02", x: cable.x2, y: cable.y2, height: 205 }
+    { id: "T-01", x: cable.x1, y: cable.y1, height: 245, brake: { tension: 0 } },
+    { id: "T-02", x: cable.x2, y: cable.y2, height: 205, brake: { tension: 0 } }
   ];
   const filters = [
     { name: "WHITE", mask: 0b111111, tint: "#ddc891" },
@@ -69,6 +70,7 @@
     prismAngle: .18,
     shutterOpen: true,
     filterIndex: 0,
+    progressVelocity: 0,
     length: 92,
     width: 76,
     height: 58
@@ -509,6 +511,10 @@
     const angle = Math.atan2(point.y - lock.y, point.x - lock.x) + Math.PI / 2;
     lock.tuning = Math.max(-.5, Math.min(.5, angle / Math.PI));
   }
+  if (state.brakeDrag) {
+    state.brakeDrag.brake.tension = Math.max(0, Math.min(1,
+      (point.y - state.brakeDrag.y - 132) / 40));
+  }
   if (state.prismDrag) {
     const prism = prismPosition(state.prismDrag.gondola);
     state.prismDrag.gondola.prismAngle = Math.atan2(point.y - prism.y, point.x - prism.x);
@@ -672,6 +678,22 @@
     ctx.textAlign = "center";
     ctx.fillText(tower.id, 0, tower.height + 24);
     ctx.restore();
+    const brakeX = tower.x + 37;
+    const brakeY = tower.y + 105;
+    const brakePull = tower.brake.tension;
+    ctx.strokeStyle = "#b9a16d";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(brakeX, brakeY);
+    ctx.lineTo(brakeX + 16 * brakePull, brakeY + 27 + 23 * brakePull);
+    ctx.stroke();
+    ctx.fillStyle = brakePull > 0 ? "#f2c56f" : "#c2a66d";
+    ctx.beginPath();
+    ctx.arc(brakeX + 16 * brakePull, brakeY + 27 + 23 * brakePull, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d4c393";
+    ctx.font = "8px monospace";
+    ctx.fillText("BRAKE", brakeX - 10, brakeY - 9);
 
     const wheel = wheels.find(item => item.towerId === tower.id);
     if (!wheel) return;
@@ -848,6 +870,8 @@
       gondola.angularVelocity += (-Math.sin(gondola.angle) * 2.15 + windTorque) * dt;
       gondola.angularVelocity *= Math.pow(gondola.damping, dt * 60);
       gondola.angle += gondola.angularVelocity * dt;
+      gondola.progress = Math.max(.06, Math.min(.94, gondola.progress + gondola.progressVelocity * dt));
+      gondola.progressVelocity *= Math.pow(.996, dt * 60);
     }
   }
 
@@ -895,6 +919,16 @@
       draw();
     }
     const point = pointerPosition(event);
+    const brake = towers.find(tower => {
+      const handleX = tower.x + 37 + 16 * tower.brake.tension;
+      const handleY = tower.y + 105 + 27 + 23 * tower.brake.tension;
+      return Math.hypot(point.x - handleX, point.y - handleY) < 18;
+    });
+    if (brake) {
+      state.brakeDrag = brake;
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     const breaker = relays.find(relay => Math.hypot(point.x - relay.x, point.y - relay.y) < 27);
     if (breaker && breaker.tripped) {
       breaker.tripped = false;
@@ -1029,6 +1063,20 @@
     }
   });
   canvas.addEventListener("pointerup", event => {
+    if (state.brakeDrag) {
+      const tension = state.brakeDrag.brake.tension;
+      const direction = cable.direction;
+      gondolas.forEach(gondola => {
+        gondola.progressVelocity += direction * tension * .55;
+        gondola.angularVelocity += direction * tension * .18;
+      });
+      state.brakeDrag.brake.tension = 0;
+      state.brakeDrag = null;
+      showToast(`BRAKE RELEASED · ${Math.round(tension * 100)}% KINETIC TENSION`);
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      draw();
+      return;
+    }
     if (state.filterDrag) {
       const point = pointerPosition(event);
       const target = gondolas.find(gondola => {
