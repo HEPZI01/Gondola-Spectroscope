@@ -86,6 +86,7 @@
     y: 556,
     radius: 25,
     requiredMask: 0b001000,
+    tuning: 0,
     charge: 0
   }];
   const mirrors = [{ id: "M-01", x: 850, y: 474, angle: .18, length: 130 }];
@@ -326,6 +327,22 @@
     ctx.textAlign = "center";
     ctx.fillText(lock.id, 0, 4);
     ctx.restore();
+    const stripX = lock.x - 39;
+    const stripY = lock.y + 35;
+    for (let i = 0; i < bands.length; i += 1) {
+      ctx.fillStyle = bands[i].color;
+      ctx.globalAlpha = .8;
+      ctx.fillRect(stripX + i * 13, stripY, 12, 8);
+      if (lock.requiredMask & bands[i].bit) {
+        ctx.fillStyle = "rgba(12,17,26,.95)";
+        ctx.fillRect(stripX + i * 13 + 4, stripY, 2, 8);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#d9d3c4";
+    ctx.font = "8px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("ABSORPTION LINES", lock.x, stripY + 19);
   }
 
   function drawOptics() {
