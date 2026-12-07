@@ -58,6 +58,7 @@
     damping: .986,
     louverAngle: .18,
     prismAngle: .18,
+    shutterOpen: true,
     length: 92,
     width: 76,
     height: 58
@@ -295,7 +296,8 @@
       const prism = prismPosition(gondolas[0]);
       for (let i = 0; i < bands.length; i += 1) {
         const band = bands[i];
-        const angle = emitter.angle + gondolas[0].prismAngle * .18 + (i - 2.5) * .035;
+        const spread = gondolas[0].shutterOpen ? .06 : .012;
+        const angle = emitter.angle + gondolas[0].prismAngle * .18 + (i - 2.5) * spread;
         const start = { x: prismHit.x + Math.cos(angle) * 5, y: prismHit.y + Math.sin(angle) * 5 };
         const path = traceRay(start, angle, rayObjects().filter(object => object.id !== "prism"));
         for (const segment of path) {
@@ -659,6 +661,18 @@
     ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    ctx.save();
+    ctx.translate(27, -22);
+    ctx.fillStyle = gondola.shutterOpen ? "#daa55a" : "#7f9da4";
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#f4ebd2";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, gondola.shutterOpen ? 5 : 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = "#f3e7c7";
     ctx.font = "9px monospace";
     ctx.textAlign = "center";
@@ -791,6 +805,16 @@
       canvas.style.cursor = "grabbing";
     } else if (event.button === 0) {
       const point = pointerPosition(event);
+      const shutter = gondolas.find(gondola => {
+        const position = gondolaPosition(gondola);
+        return Math.hypot(point.x - (position.x + 27), point.y - (position.y - 22)) < 15;
+      });
+      if (shutter) {
+        shutter.shutterOpen = !shutter.shutterOpen;
+        showToast(shutter.shutterOpen ? "SHUTTER OPEN · WIDE FAN" : "SHUTTER CLOSED · TIGHT BEAM");
+        draw();
+        return;
+      }
       const handle = {
         x: emitter.x + Math.cos(emitter.angle) * 66,
         y: emitter.y + Math.sin(emitter.angle) * 66
@@ -908,6 +932,12 @@
   });
   window.addEventListener("keydown", event => {
     if (event.key === "`" || event.key === "~") setDebug(!state.debug);
+    if (event.code === "Space") {
+      event.preventDefault();
+      gondolas[0].shutterOpen = !gondolas[0].shutterOpen;
+      showToast(gondolas[0].shutterOpen ? "SHUTTER OPEN · WIDE FAN" : "SHUTTER CLOSED · TIGHT BEAM");
+      draw();
+    }
   });
   debugToggle.addEventListener("click", () => setDebug(!state.debug));
   window.addEventListener("resize", resize);
